@@ -35,7 +35,9 @@ class WorkWindow(object):
         }
         if not any(flags.values()):
             return cls.always_on()
-        return cls(team.work_start_hour or 9.0, team.work_end_hour or 19.0, flags)
+        start = team.work_start_hour if team.work_start_hour is not None else 9.0
+        end = team.work_end_hour if team.work_end_hour is not None else 19.0
+        return cls(start, end, flags)
 
     def is_workday(self, dt):
         return bool(self.days.get(dt.weekday(), False))

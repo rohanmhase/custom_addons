@@ -6,6 +6,9 @@ from datetime import timedelta
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
+from .sla_math import add_working_seconds
+from .svcticket_sla import team_window, _now_ist, _to_utc
+
 _logger = logging.getLogger(__name__)
 
 RESOLVED_AUTO_CLOSE_DAYS = 7  # overridable via settings
@@ -148,7 +151,10 @@ class SvcTicketFlow(models.Model):
             if not ticket._can_approve_ticket():
                 raise UserError(_("Only this category's approvers can reject it."))
             ticket = ticket.sudo()
-            ticket.write({"current_approver_ids": [(5, 0, 0)]})
+            ticket.write({"current_approver_ids": [(5, 0, 0)],
+                          "current_owner_type": "team",
+                          "current_team_id": ticket.team_id.id or False,
+                          "current_user_id": False})
             ticket._open_lines().action_close("rejected")
             ticket._set_state("rejected", note=_("Rejected at intake"))
             ticket.message_post(body=_("Ticket rejected by %s.<br/>Reason: %s")
@@ -170,24 +176,42 @@ class SvcTicketFlow(models.Model):
             "service_ticket.action_svcticket_ticket_my")
 
     def action_accept(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         for ticket in self:
             if ticket.state != "new":
                 raise UserError(_("Only new tickets can be accepted."))
+            if not manager and not ticket.can_act:
+                raise UserError(_("You do not hold ticket %s.") % ticket.name)
             ticket.write({"assignee_ids": [(4, self.env.uid)],
                           "acknowledged_at": fields.Datetime.now()})
             ticket._set_state("acknowledged", note=_("Accepted"))
         return True
 
     def action_start_work(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         for ticket in self:
             if ticket.state not in ("new", "acknowledged"):
                 raise UserError(_("Cannot start work on this ticket."))
+            if not manager and not ticket.can_act:
+                raise UserError(_("You do not hold ticket %s.") % ticket.name)
             vals = {"started_at": ticket.started_at or fields.Datetime.now(),
                     "acknowledged_at": ticket.acknowledged_at or fields.Datetime.now()}
             if self.env.user not in ticket.assignee_ids:
                 vals["assignee_ids"] = [(4, self.env.uid)]
             ticket.write(vals)
             ticket._set_state("in_progress", note=_("Work started"))
+            # advance the SLA stage when work actually starts
+            next_stage = ticket._next_stage(ticket.sla_stage_id)
+            if next_stage:
+                ticket.write({"sla_stage_id": next_stage.id})
+                # restart the clock deadline with the new stage's time
+                stage_seconds = next_stage._seconds()
+                window = team_window(ticket.current_team_id or ticket.team_id)
+                new_deadline = _to_utc(add_working_seconds(_now_ist(), stage_seconds, window))
+                ticket.sla_line_ids.filtered(
+                    lambda l: l.state == "running" and not l.is_vetting).write(
+                    {"stage_id": next_stage.id, "deadline": new_deadline})
+                ticket.sla_deadline = new_deadline
         return True
 
     # ================================================================ holds
@@ -217,7 +241,9 @@ class SvcTicketFlow(models.Model):
 
         needs_po = self.hold_needs_po or self.hold_reason_id.needs_financials
         self._close_vetting_clock("hold approved")
-        self.write({"hold_started_at": fields.Datetime.now()})
+        # hold_started_at only for plain holds - PO holds move to the PO team
+        if not needs_po:
+            self.write({"hold_started_at": fields.Datetime.now()})
         self._log_event("hold_approved", note=self.hold_reason_id.name)
         self.message_post(body=_("Hold approved by %s.") % self.env.user.name)
 
@@ -236,9 +262,12 @@ class SvcTicketFlow(models.Model):
         return self._wizard("svcticket.hold.reject.wizard", _("Reject Hold"), {"ticket_id": self.id})
 
     def action_resume_work(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         self.ensure_one()
         if self.state != "on_hold":
             raise UserError(_("Only tickets on hold can be resumed."))
+        if not manager and not self.can_act:
+            raise UserError(_("You do not hold ticket %s.") % self.name)
         if self.hold_started_at:
             self.hold_hours += (fields.Datetime.now() - self.hold_started_at).total_seconds() / 3600.0
         self.write({"hold_started_at": False})
@@ -264,11 +293,6 @@ class SvcTicketFlow(models.Model):
             raise UserError(_(
                 "Only the accounts team holding %s can mark it added for payment.")
                 % self.name)
-        if self.payment_added_at:
-            raise UserError(_(
-                "%s was already added for payment by %s on %s. Record the payment "
-                "instead.") % (self.name, self.payment_added_by.name or _("someone"),
-                               fields.Datetime.to_string(self.payment_added_at)))
         return {
             "name": _("Added for Payment"),
             "type": "ir.actions.act_window",
@@ -316,14 +340,16 @@ class SvcTicketFlow(models.Model):
             # full or waived off) there is nothing left for accounts to do -
             # return it to the facility team so it can be resolved / closed.
             if ticket.amount_due <= 0:
-                facility = self.env["svcticket.team"].search(
+                facility = ticket.team_id or self.env["svcticket.team"].search(
                     [("team_type", "=", "facility"), ("active", "=", True)],
                     limit=1)
                 if not facility:
                     raise UserError(_(
                         "No active facility team is configured. "
                         "Configuration > Teams."))
-                ticket.write({"current_team_id": facility.id})
+                ticket.write({"current_team_id": facility.id,
+                              "payment_added_at": False,
+                              "payment_added_by": False})
                 ticket._open_clock("facility",
                                    note=_("Invoice accepted - fully paid"))
                 ticket._set_state("in_progress",
@@ -359,19 +385,22 @@ class SvcTicketFlow(models.Model):
         return self._mail_docs_submitted()
 
     def action_resolve(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         for ticket in self:
             if ticket.state not in ("acknowledged", "in_progress", "payment_pending"):
                 raise UserError(_("Only active tickets can be resolved."))
+            if not manager and not ticket.can_act:
+                raise UserError(_("You do not hold ticket %s.") % ticket.name)
             if not (ticket.resolution_notes or "").strip():
                 raise UserError(_("Resolution notes are required."))
-            if ticket.amount_total and not ticket.invoice_accepted:
+            if ticket.amount_total > 0 and not ticket.invoice_accepted:
                 raise UserError(_(
                     "The tax invoice has not been accepted by the accounts team yet. "
                     "No invoice, no resolution - that is the point."))
             params = ticket.env["ir.config_parameter"].sudo()
             if params.get_param("svcticket.require_resolution_photo", "1") in ("1", "True", "true"):
                 ticket._check_photos("resolution")
-            if ticket.amount_total and not ticket.invoice_accepted:
+            if ticket.amount_total > 0 and not ticket.invoice_accepted:
                 raise UserError(_(
                     "The tax invoice has not been accepted by the accounts team yet. "
                     "No invoice, no resolution - that is the point."))
@@ -425,19 +454,28 @@ class SvcTicketFlow(models.Model):
         return True
 
     def action_close(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         for ticket in self:
             if ticket.state != "resolved":
                 raise UserError(_("Only resolved tickets can be closed."))
+            if not manager and not ticket.can_act:
+                raise UserError(_("You do not hold ticket %s.") % ticket.name)
             ticket.write({"closed_at": fields.Datetime.now()})
             ticket._log_event("closed")
             ticket._set_state("closed", note=_("Closed"))
         return True
 
     def action_reopen(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         for ticket in self:
             if ticket.state not in ("resolved", "closed", "cancelled", "rejected"):
                 raise UserError(_("This ticket cannot be reopened."))
-            ticket.write({"resolved_at": False, "closed_at": False})
+            if ticket.state in ("cancelled", "rejected") and not manager:
+                raise UserError(_(
+                    "Only a Service Ticket administrator can reopen a cancelled "
+                    "or rejected ticket."))
+            ticket.write({"resolved_at": False, "closed_at": False,
+                          "sla_breached": False, "escalation_level": 0})
             ticket._open_clock("facility", note=_("Reopened"))
             ticket._log_event("reopened")
             ticket._set_state("in_progress", note=_("Reopened"))
@@ -446,7 +484,10 @@ class SvcTicketFlow(models.Model):
         return True
 
     def action_cancel(self):
+        manager = self.env.user.has_group("service_ticket.group_manager")
         for ticket in self:
+            if not manager and not ticket.can_act:
+                raise UserError(_("You do not hold ticket %s.") % ticket.name)
             ticket._open_lines().action_close("cancelled")
             ticket._set_state("cancelled", note=_("Cancelled"))
         return True
@@ -482,12 +523,15 @@ class SvcTicketFlow(models.Model):
 
     @api.model
     def cron_payment_reminder(self):
-        """Nudge the payment team about tickets added for payment but not paid."""
+        """Nudge the accounts team about tickets added for payment but not paid."""
         tickets = self.search([("state", "=", "payment_pending"), ("lane_state", "=", "paused")])
         for ticket in tickets:
-            owners = ticket.team_id.approver_ids.mapped("partner_id") or ticket.team_id.mapped(
-                "lead_ids.partner_id")
-            self.env["svcticket.channel"].notify(
-                ticket, owners, _("Payment pending: %s") % ticket.name,
+            accounts = ticket.env["svcticket.team"].sudo().search(
+                [("team_type", "=", "account_team"), ("active", "=", True)], limit=1)
+            if not accounts:
+                continue
+            partners = accounts.member_ids.mapped("partner_id") | accounts.lead_ids.mapped("partner_id")
+            ticket._send_mail(
+                ticket, partners, _("Payment pending: %s") % ticket.name,
                 _("<b>%s</b> is added for payment but nothing has been recorded yet.") % ticket.name)
         return True

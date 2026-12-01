@@ -52,8 +52,8 @@ class ApprovalController(http.Controller):
 
         po = record.po_id
         if request.httprequest.method == "POST":
-            record._consume()
             po.action_approve(user=record.user_id)
+            record._consume()
             return request.make_response(_page(
                 "Approved", "<h2>Approved</h2><p>PO %s approved. The payment team has been "
                             "notified.</p>" % po.name),

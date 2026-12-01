@@ -18,12 +18,23 @@ Recipients are described in words, so the routing stays readable:
     "veto:<name>"     drop that account: e.g. "team,-reporter"
 """
 import logging
+from html import escape as _html_escape
 
 from odoo import api, fields, models, _
+
+
+def _safe_escape(value):
+    """Escape a value for HTML, safely handling non-strings."""
+    if value is None or value is False:
+        return ""
+    return _html_escape(str(value))
 
 _logger = logging.getLogger(__name__)
 
 TICKET_URL = "/web#id=%s&model=svcticket.ticket&view_type=form"
+
+# Asia / Kolkata = UTC+5:30
+IST_OFFSET = 5 * 60 + 30  # minutes
 
 
 class SvcTicketMail(models.Model):
@@ -87,12 +98,28 @@ class SvcTicketMail(models.Model):
         base = self.env["ir.config_parameter"].sudo().get_param("web.base.url", "")
         return (base or "") + TICKET_URL % self.id
 
+    def _ist(self, dt):
+        """Format a stored UTC datetime as IST (Asia/Kolkata, UTC+5:30) for e-mails."""
+        if not dt:
+            return "-"
+        from datetime import timezone, timedelta
+        ist = timezone(timedelta(minutes=IST_OFFSET))
+        if isinstance(dt, str):
+            dt = fields.Datetime.from_string(dt)
+        # Odoo stores datetimes in UTC; treat the naive value as UTC, then
+        # convert to IST so times are correct regardless of server timezone.
+        if dt.tzinfo is None:
+            from datetime import timezone as _tz
+            dt = dt.replace(tzinfo=_tz.utc)
+        return dt.astimezone(ist).strftime("%d %b %Y, %I:%M %p IST")
+
     def _mail_html(self, intro, rows=None, links=None, footer=None):
         self.ensure_one()
         cells = "".join(
             "<tr><td style='padding:6px 10px;border:1px solid #e3e3e3'>%s</td>"
             "<td style='padding:6px 10px;border:1px solid #e3e3e3'><b>%s</b></td></tr>"
-            % (label, value if value not in (None, "") else "-")
+            % (_safe_escape(label),
+               _safe_escape(value) if value not in (None, "", False) else "-")
             for label, value in (rows or []))
         table = ("<table style='border-collapse:collapse;margin:8px 0'>%s</table>" % cells
                  if cells else "")
@@ -100,7 +127,7 @@ class SvcTicketMail(models.Model):
         for label, url, colour in (links or []):
             buttons += ("<a href='%s' style='background:%s;color:#fff;padding:10px 18px;"
                         "text-decoration:none;border-radius:4px;display:inline-block;"
-                        "margin-right:8px'>%s</a>" % (url, colour, label))
+                        "margin-right:8px'>%s</a>" % (url, colour, _safe_escape(label)))
         return (
             "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
             "<h3 style='margin:0 0 6px'>%s</h3>"
@@ -108,7 +135,7 @@ class SvcTicketMail(models.Model):
             "<p style='color:#888;font-size:12px;margin-top:14px'>"
             "<a href='%s'>Open %s</a></p></div>"
         ) % (self.name, intro, table, buttons,
-             ("<p style='color:#666;font-size:12px'>%s</p>" % footer) if footer else "",
+             ("<p style='color:#666;font-size:12px'>%s</p>" % _safe_escape(footer)) if footer else "",
              self._mail_url(), self.name)
 
     def _send_mail(self, ticket, partners, subject, body, attachment_ids=None):
@@ -124,8 +151,12 @@ class SvcTicketMail(models.Model):
                      attachment_ids=None, note=None):
         """Mail the partners and drop one short note in the chatter."""
         self.ensure_one()
-        self._send_mail(self, partners, subject,
-                        self._mail_html(intro, rows, links),
+        try:
+            body = self._mail_html(intro, rows, links)
+        except Exception:                      # noqa: BLE001
+            _logger.exception("mail html build failed: %s", subject)
+            body = "<div>%s</div>" % _safe_escape(intro)
+        self._send_mail(self, partners, subject, body,
                         attachment_ids=attachment_ids)
         if note:
             self.sudo().message_post(body=note, subtype_xmlid="mail.mt_note",
@@ -148,7 +179,7 @@ class SvcTicketMail(models.Model):
              (_("Category"), (self.subcategory_id or self.category_id).display_name),
              (_("What happened"), (self.description or "").replace("<p>", "").replace("</p>", "")[:180]),
              (_("Priority"), self.priority_id.name),
-             (_("You must finish by"), self.sla_deadline),
+             (_("You must finish by"), self._ist(self.sla_deadline)),
              (_("Reported by"), self.reporter_id.name)])
 
     # 2. genuine check needed -> only the approvers configured on that category
@@ -194,7 +225,7 @@ class SvcTicketMail(models.Model):
              (_("Reason"), self.hold_reason_id.name or "-"),
              (_("Justification"), note or "-"),
              (_("Estimated cost"), self.hold_cost),
-             (_("Team deadline (unchanged)"), self.sla_deadline)],
+             (_("Team deadline (unchanged)"), self._ist(self.sla_deadline))],
             links=[(_("Open ticket"), self._mail_url(), "#0d6efd")])
 
     # 9 + 10. hold approved
@@ -209,7 +240,7 @@ class SvcTicketMail(models.Model):
                 [(_("Ticket"), self.name),
                  (_("Approved by"), self.env.user.name),
                  (_("With"), self.waiting_on),
-                 (_("PO team must act by"), self.sla_deadline)])
+                 (_("PO team must act by"), self._ist(self.sla_deadline))])
         return self._notify_mail(
             self._facility_members_only(),
             _("%s is on hold") % self.name,
@@ -229,7 +260,7 @@ class SvcTicketMail(models.Model):
               "original deadline still applies."),
             [(_("Ticket"), self.name),
              (_("Reason"), reason),
-             (_("Your deadline"), self.sla_deadline)])
+             (_("Your deadline"), self._ist(self.sla_deadline))])
 
     # 12. PO sent for approval -> the approver(s) only
     def _mail_po_for_approval(self, po, approver, body, attachment_ids=None):
@@ -258,7 +289,7 @@ class SvcTicketMail(models.Model):
                 (_("Decision"), _("Approved") if approved else _("Rejected")),
                 (_("Decided by"), _("The director (on a call)") if on_call
                  else decided_by.name),
-                (_("When"), fields.Datetime.now()),
+                (_("When"), self._ist(fields.Datetime.now())),
                 (_("Ticket now with"), self.waiting_on)]
         if on_call:
             rows.append((_("Recorded by"),
@@ -278,7 +309,7 @@ class SvcTicketMail(models.Model):
              (_("PO"), po.name if po else "-"),
              (_("Vendor"), po.vendor_name if po else "-"),
              (_("Amount to pay"), self.amount_due),
-             (_("Accounts must act by"), self.sla_deadline)])
+             (_("Accounts must act by"), self._ist(self.sla_deadline))])
 
     # 17. added for payment
     def _mail_added_for_payment(self):
@@ -316,7 +347,7 @@ class SvcTicketMail(models.Model):
             [(_("Ticket"), self.name),
              (_("Invoice #"), invoice_number),
              (_("Amount due"), self.amount_due),
-             (_("Accept or reject by"), self.sla_deadline)])
+             (_("Accept or reject by"), self._ist(self.sla_deadline))])
 
     # 21. invoice rejected -> only the team the invoice came from
     def _mail_invoice_rejected(self, reason):
@@ -349,7 +380,7 @@ class SvcTicketMail(models.Model):
             _("We need more from you: %s") % self.name,
             _("The team asked for documents or information before they can continue."),
             [(_("Ticket"), self.name),
-             (_("Please answer by"), self.sla_deadline)])
+             (_("Please answer by"), self._ist(self.sla_deadline))])
 
     def _mail_docs_submitted(self):
         self.ensure_one()
@@ -373,7 +404,7 @@ class SvcTicketMail(models.Model):
              (_("Location"), self.location_id.name),
              (_("Category"), (self.subcategory_id or self.category_id).display_name),
              (_("Reopened by"), self.env.user.name),
-             (_("Your deadline"), self.sla_deadline)])
+             (_("Your deadline"), self._ist(self.sla_deadline))])
 
     # 25. resolved
     def _mail_resolved(self):
@@ -381,7 +412,8 @@ class SvcTicketMail(models.Model):
         return self._notify_mail(
             self._recipients("reporter"),
             _("Ticket %s resolved") % self.name,
-            _("The issue was marked resolved. You can reopen it within 7 days if it "
-              "comes back."),
+            _("The issue was marked resolved. You can reopen it within %(days)d days if it "
+              "comes back.") % {"days": int(self.env["ir.config_parameter"].sudo().get_param(
+                  "svcticket.auto_close_days", 7) or 7)},
             [(_("Ticket"), self.name),
              (_("Resolved by"), self.env.user.name)])

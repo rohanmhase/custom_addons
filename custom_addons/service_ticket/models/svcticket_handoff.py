@@ -211,6 +211,11 @@ class SvcTicketHandoff(models.Model):
 
     @api.model
     def available_for(self, ticket, for_next_step=True):
+        # no routing buttons on finished tickets
+        if ticket.state not in ("new", "acknowledged", "in_progress",
+                                "hold_requested", "on_hold", "po_pending",
+                                "payment_pending"):
+            return self.env["svcticket.handoff"]
         rows = self.search([("active", "=", True)])
         if for_next_step:
             rows = rows.filtered(lambda r: r.show_in_next_step)
@@ -291,9 +296,16 @@ class SvcTicketHandoff(models.Model):
         open_lines = ticket._open_lines()
         existing = open_lines.filtered(lambda l: l.lane == self.lane)[:1]
         if existing:
-            if self.clock_policy == "pause" and existing.state == "running":
-                existing.action_pause(_("Waiting on %s")
-                                      % (ticket.waiting_on or _("the owner")))
+            limit = self._seconds(ticket)
+            if limit:
+                # a time_limit on this routing rule restarts the clock with
+                # the new limit - same lane, fresh deadline
+                existing.action_close("time_limit_reset")
+                self.env["svcticket.sla.line"].sudo().open_for(
+                    ticket, self.lane, seconds=limit)
+            elif self.clock_policy == "pause" and existing.state == "running":
+                existing.action_pause(_("Waiting on %s") %
+                                      (ticket.waiting_on or _("the owner")))
             elif self.clock_policy == "run" and existing.state == "paused":
                 existing.action_resume(_("%s resumed") % self.name)
             self._move_holder(ticket, team, user, approver_recs)
@@ -323,6 +335,8 @@ class SvcTicketHandoff(models.Model):
         self._move_holder(ticket, team, user, approver_recs)
         if self.sets_state:
             ticket.sudo().write({"state": self.sets_state})
+        # new lane = new SLA context, reset escalation counter
+        ticket.write({"escalation_level": 0})
 
         # 4. the clock
         if self.clock_policy == "pause":
@@ -369,24 +383,34 @@ class SvcTicketHandoff(models.Model):
             vals["current_owner_type"] = "approver"
             vals["current_team_id"] = ticket.current_team_id.id or False
             vals["current_user_id"] = False
-        elif new_type in ("reporter", "user", "lead"):
+        elif new_type in ("team", "reporter", "user", "lead"):
             vals["current_approver_ids"] = [(5, 0, 0)]
         ticket.write(vals)
         return True
 
     def _settle_po(self, ticket):
-        """Rows flagged with `approves_po` also approve the waiting PO."""
+        """Rows flagged with `approves_po` also approve the waiting PO.
+
+        Only the latest pending PO - approving every draft/pending PO would
+        let an old rejected PO (e.g. 50,000) get approved alongside a new one
+        (40,000), making 90,000 payable instead of 40,000.
+        """
         if not self.approves_po:
             return False
         ticket = ticket.sudo()
-        for po in ticket.po_ids.filtered(lambda p: p.state in ("draft", "pending")):
-            po.sudo().write({
-                "state": "approved",
-                "decided_by": self.env.user.id,
-                "decided_at": fields.Datetime.now(),
-            })
-            ticket._log_event("po_approved", note="%s (recorded by %s)"
-                              % (po.name, self.env.user.name))
+        pending = ticket.po_ids.filtered(
+            lambda p: p.state in ("draft", "pending")).sorted("id", reverse=True)
+        if not pending:
+            raise UserError(_(
+                "No pending PO to approve. Create and send a PO for approval first."))
+        po = pending[:1]
+        po.sudo().write({
+            "state": "approved",
+            "decided_by": self.env.user.id,
+            "decided_at": fields.Datetime.now(),
+        })
+        ticket._log_event("po_approved", note="%s (recorded by %s)"
+                          % (po.name, self.env.user.name))
         return True
 
     def action_run(self):

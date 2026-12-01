@@ -5,6 +5,7 @@ facility -> po -> approver -> payment -> back to facility ...
 Each hand-off closes the old clock and opens a new one.
 """
 import logging
+from datetime import timedelta
 
 from odoo import api, fields, models, _
 
@@ -16,6 +17,22 @@ LANES = [("facility", "Facility Team"), ("po", "PO Team"),
          ("approver", "Approver"), ("payment", "Payment Team"),
          ("lead", "Team Lead")]
 LANE_LABELS = dict(LANES)
+
+# Asia / Kolkata = UTC + 5:30. Team work hours are configured in IST, but
+# Odoo stores datetimes in UTC. Shift now() into IST before SLA math, then
+# back to UTC for storage.
+IST_SHIFT = timedelta(hours=5, minutes=30)
+
+
+def _now_ist():
+    """Current time as a naive IST datetime for SLA working-hours math."""
+    return fields.Datetime.now() + IST_SHIFT
+
+
+def _to_utc(dt_ist):
+    """Convert a naive IST datetime back to naive UTC for Odoo storage."""
+    return dt_ist - IST_SHIFT
+
 
 _WINDOW_CACHE = {}
 
@@ -79,17 +96,18 @@ class SvcTicketSlaLine(models.Model):
         working. Vetting clocks run next to it and are ignored here."""
         for ticket in self.mapped("ticket_id"):
             open_lines = ticket.sla_line_ids.filtered(
-                lambda l: l.state in ("running", "paused") and not l.is_vetting)
+                lambda l: l.state in ("running", "paused", "breached") and not l.is_vetting)
             running = open_lines.filtered(lambda l: l.state == "running")[:1]
             current = running or open_lines.sorted("sequence")[-1:]
             if running:
                 deadline = running.deadline
             elif current and current.state == "paused":
-                # Paused clock: keep a deadline on the ticket instead of leaving
-                # it blank - the moment work resumes, this is where it lands.
-                deadline = add_working_seconds(
-                    fields.Datetime.now(), current.remaining_seconds or 0.0,
-                    current._window())
+                # Paused clock: keep deadline blank until resume
+                deadline = False
+            elif current and current.state == "breached":
+                # Breached clock: keep showing the deadline so the ticket
+                # doesn't look healthy and the breach stays visible.
+                deadline = current.deadline
             else:
                 deadline = False
             ticket.write({
@@ -99,25 +117,26 @@ class SvcTicketSlaLine(models.Model):
 
     # ------------------------------------------------------------- actions
     def action_pause(self, reason="paused"):
-        now = fields.Datetime.now()
+        now_ist = _now_ist()
         for line in self:
-            if line.state != "running":
+            if line.state not in ("running", "breached"):
                 continue
-            owed = (working_seconds_between(now, line.deadline, line._window())
-                    if line.deadline else (line.remaining_seconds or 0.0))
-            line.write({"state": "paused", "paused_at": now,
+            owed = (working_seconds_between(
+                now_ist, line.deadline + IST_SHIFT if line.deadline else None,
+                line._window()) if line.deadline else (line.remaining_seconds or 0.0))
+            line.write({"state": "paused", "paused_at": _to_utc(now_ist),
                         "remaining_seconds": owed, "deadline": False})
             line.ticket_id._log_event("sla_pause", from_lane=line.lane, note=reason)
         self._sync_ticket()
 
     def action_resume(self, reason="resumed"):
-        now = fields.Datetime.now()
+        now_ist = _now_ist()
         for line in self:
             if line.state != "paused":
                 continue
             line.write({"state": "running", "paused_at": False,
-                        "deadline": add_working_seconds(now, line.remaining_seconds,
-                                                        line._window())})
+                        "deadline": _to_utc(add_working_seconds(
+                            now_ist, line.remaining_seconds, line._window()))})
             line.ticket_id._log_event("sla_resume", to_lane=line.lane, note=reason)
         self._sync_ticket()
 
@@ -147,13 +166,16 @@ class SvcTicketSlaLine(models.Model):
                         "minutes": 60.0, "hours": 3600.0, "days": 86400.0}.get(timing[1], 3600.0)
         if effective_seconds is None:
             effective_seconds = self._seconds(stage) if stage else 0.0
+        if not stage or effective_seconds <= 0:
+            # no SLA stage for this priority → no clock, no breach
+            return False
 
         line = self.create({
             "ticket_id": ticket.id, "lane": lane,
             "stage_id": stage.id if stage else False,
             "sequence": last_seq + 10, "timer_type": timer_type,
-            "deadline": add_working_seconds(
-                fields.Datetime.now(), effective_seconds, window),
+            "deadline": _to_utc(add_working_seconds(
+                _now_ist(), effective_seconds, window)),
         })
         if start_paused:
             line.action_pause("created paused")
@@ -168,7 +190,7 @@ class SvcTicketSlaLine(models.Model):
     @api.model
     def cron_process(self):
         now = fields.Datetime.now()
-        for line in self.search([("state", "=", "running"),
+        for line in self.search([("state", "in", ("running", "breached")),
                                  ("deadline", "!=", False),
                                  ("deadline", "<=", now)], limit=100):
             try:
@@ -190,8 +212,8 @@ class SvcTicketSlaLine(models.Model):
             return
         self.write({"breach_count": self.breach_count + 1, "last_notified_at": now})
         ticket = self.ticket_id
-        # the breach must be visible on the ticket, not only in a mailbox
-        ticket.sudo().write({"sla_breached": True})
+        # vetting clock breach does NOT mark the whole ticket breached -
+        # only the lead's hold-approval clock is late.
         ticket._log_event("sla_breach", from_lane="lead",
                           note=_("hold approval overdue (#%s)") % self.breach_count)
 
@@ -206,7 +228,7 @@ class SvcTicketSlaLine(models.Model):
                       "longer than the allowed time. Approve or reject it.") % ticket.name,
                     [(_("Waiting since"), self.started_at),
                      (_("Ticket"), ticket.name),
-                     (_("Team clock (unchanged)"), ticket.sla_deadline or _("paused"))],
+                     (_("Team clock (unchanged)"), ticket._ist(ticket.sla_deadline) or _("paused"))],
                     links=[(_("Open ticket"), ticket._mail_url(), "#0d6efd")]))
             return True
 
@@ -231,7 +253,7 @@ class SvcTicketSlaLine(models.Model):
                  (_("Category"),
                   (ticket.subcategory_id or ticket.category_id).display_name),
                  (_("Held by"), ticket.waiting_on or _("Team Lead")),
-                 (_("Team deadline"), ticket.sla_deadline or "-"),
+                 (_("Team deadline"), ticket._ist(ticket.sla_deadline) or "-"),
                  (_("Escalation level"), ticket.escalation_level)],
                 links=[(_("Open ticket"), ticket._mail_url(), "#d63384")]))
         ticket.message_post(body=_("Hold approval escalated to %s.")
@@ -240,6 +262,7 @@ class SvcTicketSlaLine(models.Model):
 
     def _handle_breach(self, now):
         self.ensure_one()
+        now_ist = _now_ist()
         noise_floor = self.last_notified_at and \
             (now - self.last_notified_at).total_seconds() < self.RENOTIFY_HOURS * 3600
         if noise_floor:
@@ -247,20 +270,26 @@ class SvcTicketSlaLine(models.Model):
         stage = self.stage_id
         policy = stage.on_breach if stage else "notify_only"
         ticket = self.ticket_id
+        # category override timing can set its own on_breach policy
+        cat = ticket.subcategory_id or ticket.category_id
+        if cat and ticket.priority_id and stage:
+            timing = cat.get_sla_timing(ticket.priority_id, stage.level)
+            if timing and timing[2]:
+                policy = timing[2]
 
         # A hold request is waiting for the lead: that lead clock is the one that
         # reminds and escalates, so the team clock must not mail the same person
         # twice. It still records the breach and keeps its own deadline.
         if ticket._vetting_lines():
             self.write({"breach_count": self.breach_count + 1, "last_notified_at": now})
-            ticket.sla_breached = True
             ticket._log_event("sla_breach", from_lane=self.lane,
                               note=_("%s clock, breach #%s (waiting for the lead)")
                               % (LANE_LABELS[self.lane], self.breach_count))
             self._sync_ticket()
             return True
 
-        self.write({"breach_count": self.breach_count + 1, "last_notified_at": now})
+        self.write({"breach_count": self.breach_count + 1, "last_notified_at": now,
+                    "state": "breached"})
         ticket.sla_breached = True
         ticket._log_event("sla_breach", from_lane=self.lane,
                           note="%s clock, breach #%s" % (LANE_LABELS[self.lane], self.breach_count))
@@ -280,9 +309,9 @@ class SvcTicketSlaLine(models.Model):
                             "minutes": 60.0, "hours": 3600.0, "days": 86400.0}.get(timing[1], 3600.0)
                 stage_seconds = override_seconds if override_seconds is not None else self._seconds(nxt)
                 self.write({"stage_id": nxt.id,
-                            "deadline": add_working_seconds(now, stage_seconds, self._window())})
+                            "deadline": _to_utc(add_working_seconds(now_ist, stage_seconds, self._window()))})
             else:
-                self.write({"deadline": add_working_seconds(now, 3600, self._window())})
+                self.write({"deadline": _to_utc(add_working_seconds(now_ist, 3600, self._window()))})
         # notify_only and escalate_keep both LEAVE THE DEADLINE WHERE IT IS.
         # Pushing it forward made a breached ticket look healthy again ("deadline
         # moved, so nothing is late") and hid the breach from the user. The next
@@ -299,19 +328,21 @@ class SvcTicketSlaTicket(models.Model):
     event_ids = fields.One2many("svcticket.event", "ticket_id", "Timeline")
 
     # ------------------------------------------------------------- events
-    def _log_event(self, event_type, from_lane=None, to_lane=None, note=None):
+    def _log_event(self, event_type, from_lane=None, to_lane=None, note=None,
+                   user_id=None):
         try:
             self.ensure_one()
             self.env["svcticket.event"].sudo().create({
                 "ticket_id": self.id, "event_type": event_type,
                 "from_lane": from_lane, "to_lane": to_lane, "note": note,
+                "user_id": user_id or self.env.user.id,
             })
         except Exception:
             _logger.exception("Timeline entry failed for %s", self.name)
 
     # -------------------------------------------------------------- lanes
     def _all_open_lines(self):
-        return self.sla_line_ids.filtered(lambda l: l.state in ("running", "paused"))
+        return self.sla_line_ids.filtered(lambda l: l.state in ("running", "paused", "breached"))
 
     def _open_lines(self):
         """The team's own clock(s). Vetting clocks are excluded - they run next
@@ -337,9 +368,9 @@ class SvcTicketSlaTicket(models.Model):
             "stage_id": stage.id if stage else False,
             "sequence": max(self.sla_line_ids.mapped("sequence") or [0]) + 10,
             "timer_type": self.priority_id.timer_type if self.priority_id else "business_hours",
-            "deadline": add_working_seconds(
-                fields.Datetime.now(), seconds or 0.0,
-                team_window(self.current_team_id or self.team_id)),
+            "deadline": _to_utc(add_working_seconds(
+                _now_ist(), seconds or 0.0,
+                team_window(self.current_team_id or self.team_id))),
         })
         self._log_event("sla_start", to_lane="lead",
                         note=reason or _("hold approval"))
@@ -463,7 +494,7 @@ class SvcTicketSlaTicket(models.Model):
                 [(_("Location"), ticket.location_id.name),
                  (_("Category"),
                   (ticket.subcategory_id or ticket.category_id).display_name),
-                 (_("Deadline was"), ticket.sla_deadline),
+                 (_("Deadline was"), ticket._ist(ticket.sla_deadline)),
                  (_("With"), ticket.waiting_on),
                  (_("Escalated to"), ", ".join(targets.mapped("name")))]))
         self.message_post(body=_("Escalated to %s.") % ", ".join(targets.mapped("name")))

@@ -21,7 +21,7 @@
         <record id="rule_ticket_moderator" model="ir.rule">
             <field name="name">Ticket: moderator sees all</field>
             <field name="model_id" ref="model_svcticket_ticket"/>
-            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="domain_force">[('id', '>', 0)]</field>
             <field name="groups" eval="[(4, ref('group_moderator'))]"/>
         </record>
 
@@ -29,7 +29,7 @@
         <record id="rule_ticket_manager" model="ir.rule">
             <field name="name">Ticket: administrator</field>
             <field name="model_id" ref="model_svcticket_ticket"/>
-            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="domain_force">[('id', '>', 0)]</field>
             <field name="groups" eval="[(4, ref('group_manager'))]"/>
         </record>
 
@@ -37,8 +37,120 @@
         <record id="rule_po_moderator" model="ir.rule">
             <field name="name">PO: moderators</field>
             <field name="model_id" ref="model_svcticket_po"/>
-            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="domain_force">[('id', '>', 0)]</field>
             <field name="groups" eval="[(4, ref('group_moderator'))]"/>
+        </record>
+
+        <!-- SLA line: read for users -->
+        <record id="rule_sla_line_user" model="ir.rule">
+            <field name="name">SLA line: read for users</field>
+            <field name="model_id" ref="model_svcticket_sla_line"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Event: read-only audit trail -->
+        <record id="rule_event_user" model="ir.rule">
+            <field name="name">Event: read-only audit trail</field>
+            <field name="model_id" ref="model_svcticket_event"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Conversation log: read-only audit trail -->
+        <record id="rule_convlog_user" model="ir.rule">
+            <field name="name">Conversation log: read-only audit trail</field>
+            <field name="model_id" ref="model_svcticket_conversation_log"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Cloud photo: read for users -->
+        <record id="rule_cloud_photo_user" model="ir.rule">
+            <field name="name">Cloud photo: read for users</field>
+            <field name="model_id" ref="model_svcticket_cloud_photo"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Approval tokens: no RPC access — public link only (controller uses sudo) -->
+        <record id="rule_token_user" model="ir.rule">
+            <field name="name">Token: no RPC access</field>
+            <field name="model_id" ref="model_svcticket_approval_token"/>
+            <field name="domain_force">[('id', '=', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Payment: read for users -->
+        <record id="rule_payment_user" model="ir.rule">
+            <field name="name">Payment: read for users</field>
+            <field name="model_id" ref="model_svcticket_payment"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Category: read for users -->
+        <record id="rule_category_user" model="ir.rule">
+            <field name="name">Category: read for users</field>
+            <field name="model_id" ref="model_svcticket_category"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Priority: read for users -->
+        <record id="rule_priority_user" model="ir.rule">
+            <field name="name">Priority: read for users</field>
+            <field name="model_id" ref="model_svcticket_priority"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Stage: read for users -->
+        <record id="rule_stage_user" model="ir.rule">
+            <field name="name">Stage: read for users</field>
+            <field name="model_id" ref="model_svcticket_sla_stage"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Team: read for users -->
+        <record id="rule_team_user" model="ir.rule">
+            <field name="name">Team: read for users</field>
+            <field name="model_id" ref="model_svcticket_team"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Approver: read for users -->
+        <record id="rule_approver_user" model="ir.rule">
+            <field name="name">Approver: read for users</field>
+            <field name="model_id" ref="model_svcticket_approver"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Hold reason: read for users -->
+        <record id="rule_hold_reason_user" model="ir.rule">
+            <field name="name">Hold reason: read for users</field>
+            <field name="model_id" ref="model_svcticket_hold_reason"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Channel: read for users -->
+        <record id="rule_channel_user" model="ir.rule">
+            <field name="name">Channel: read for users</field>
+            <field name="model_id" ref="model_svcticket_channel"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Handoff: read for users -->
+        <record id="rule_handoff_user" model="ir.rule">
+            <field name="name">Handoff: read for users</field>
+            <field name="model_id" ref="model_svcticket_handoff"/>
+            <field name="domain_force">[('id', '>', 0)]</field>
+            <field name="groups" eval="[(4, ref('group_user'))]"/>
         </record>
 
     </data>
