@@ -34,6 +34,22 @@ class Enrollment(models.Model):
     pain_other = fields.Boolean(string="Other Therapy")
     pain_multi = fields.Boolean(string="Multi-Joint Therapy")
     enrolled_for = fields.Char(string="Enrolled For", compute="_compute_enrolled_for", store=True, tracking=True)
+    day_everyday = fields.Boolean(string="Everyday", tracking=True)
+    day_mon = fields.Boolean(string="Mon", tracking=True)
+    day_tue = fields.Boolean(string="Tue", tracking=True)
+    day_wed = fields.Boolean(string="Wed", tracking=True)
+    day_thu = fields.Boolean(string="Thu", tracking=True)
+    day_fri = fields.Boolean(string="Fri", tracking=True)
+    day_sat = fields.Boolean(string="Sat", tracking=True)
+    day_sun = fields.Boolean(string="Sun", tracking=True)
+
+    slotting_days = fields.Char(
+        string="Slotting Days",
+        compute="_compute_slotting_days",
+        store=True,
+        tracking=True,
+    )
+
     line_ids = fields.One2many(
         'patient.enrollment.line',
         'enrollment_id',
@@ -219,13 +235,66 @@ class Enrollment(models.Model):
             'total_sessions',
             'total_amount',
         }
-        is_system_update = all(key in allowed_system_fields for key in vals.keys())
+
+        # ONLY these user-editable fields may change after payment
+        allowed_paid_slotting_fields = {
+            'day_everyday',
+            'day_mon',
+            'day_tue',
+            'day_wed',
+            'day_thu',
+            'day_fri',
+            'day_sat',
+            'day_sun',
+            'slotting_days',
+        }
+
+        incoming_fields = set(vals.keys())
+
+        is_system_update = bool(incoming_fields) and incoming_fields.issubset(
+            allowed_system_fields
+        )
 
         for rec in self:
-            # Only trigger the lock if a human/script is trying to edit a non-system field
-            if not is_system_update:
-                if (rec.total_sessions > 0 and rec.state == 'completed') or rec.payment_state == 'paid':
-                    raise UserError(_('You cannot modify an enrollment that is already completed or paid.'))
+
+            # Keep internal/system updates working
+            if is_system_update:
+                continue
+
+            # --------------------------------------------------
+            # PAID + COMPLETED
+            # Nothing can be manually changed
+            # --------------------------------------------------
+            if (
+                    rec.payment_state == 'paid'
+                    and rec.state == 'completed'
+            ):
+                raise UserError(_(
+                    'This enrollment is already paid and completed. '
+                    'It cannot be modified.'
+                ))
+
+            # --------------------------------------------------
+            # PAID + ACTIVE
+            # Only Slotting Days can be changed
+            # --------------------------------------------------
+            if (
+                    rec.payment_state == 'paid'
+                    and rec.state == 'active'
+            ):
+                if incoming_fields.issubset(allowed_paid_slotting_fields):
+                    continue
+
+                raise UserError(_(
+                    'This enrollment is already paid. '
+                    'Only Slotting Days can be modified.'
+                ))
+
+            # --------------------------------------------------
+            # DRAFT
+            # Active OR Completed → allow normal editing
+            # --------------------------------------------------
+            # No restriction required here
 
         res = super(Enrollment, self).write(vals)
 
@@ -252,6 +321,83 @@ class Enrollment(models.Model):
             if rec.pain_multi:
                 selected.append("Multi-Joint Therapy")
             rec.enrolled_for = ", ".join(selected)
+
+    @api.depends(
+        'day_everyday',
+        'day_mon', 'day_tue', 'day_wed', 'day_thu',
+        'day_fri', 'day_sat', 'day_sun'
+    )
+    def _compute_slotting_days(self):
+        for rec in self:
+            if rec.day_everyday:
+                rec.slotting_days = "Everyday"
+                continue
+
+            selected_days = []
+            if rec.day_mon:
+                selected_days.append("Mon")
+            if rec.day_tue:
+                selected_days.append("Tue")
+            if rec.day_wed:
+                selected_days.append("Wed")
+            if rec.day_thu:
+                selected_days.append("Thu")
+            if rec.day_fri:
+                selected_days.append("Fri")
+            if rec.day_sat:
+                selected_days.append("Sat")
+            if rec.day_sun:
+                selected_days.append("Sun")
+
+            rec.slotting_days = ", ".join(selected_days)
+
+    @api.onchange('day_everyday')
+    def _onchange_day_everyday(self):
+        for rec in self:
+            if rec.day_everyday:
+                rec.day_mon = True
+                rec.day_tue = True
+                rec.day_wed = True
+                rec.day_thu = True
+                rec.day_fri = True
+                rec.day_sat = True
+                rec.day_sun = True
+            else:
+                rec.day_mon = False
+                rec.day_tue = False
+                rec.day_wed = False
+                rec.day_thu = False
+                rec.day_fri = False
+                rec.day_sat = False
+                rec.day_sun = False
+
+    @api.onchange(
+        'day_mon', 'day_tue', 'day_wed', 'day_thu',
+        'day_fri', 'day_sat', 'day_sun'
+    )
+    def _onchange_individual_slotting_days(self):
+        for rec in self:
+            all_selected = all([
+                rec.day_mon, rec.day_tue, rec.day_wed, rec.day_thu,
+                rec.day_fri, rec.day_sat, rec.day_sun,
+            ])
+            rec.day_everyday = all_selected
+
+    @api.constrains(
+        'total_sessions',
+        'day_everyday',
+        'day_mon', 'day_tue', 'day_wed', 'day_thu',
+        'day_fri', 'day_sat', 'day_sun'
+    )
+    def _check_slotting_days_required(self):
+        for rec in self:
+            if rec.total_sessions >= 1:
+                if not any([
+                    rec.day_everyday,
+                    rec.day_mon, rec.day_tue, rec.day_wed, rec.day_thu,
+                    rec.day_fri, rec.day_sat, rec.day_sun,
+                ]):
+                    raise ValidationError(_("Please select at least one Slotting Day."))
 
     # @api.constrains('used_sessions', 'total_sessions')
     # def _check_used_sessions(self):
