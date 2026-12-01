@@ -64,6 +64,7 @@ class SvcTicketHoldWizard(models.TransientModel):
         ticket = self.ticket_id
         ticket.write({
             "hold_needs_po": is_po,
+            "hold_requested_by": self.env.user.id,
             "hold_reason_id": self.reason_id.id,
             "hold_po_number": self.po_number if is_po else False,
             "hold_cost": self.estimated_cost if is_po else 0.0,
@@ -153,6 +154,7 @@ class SvcTicketHoldRejectWizard(models.TransientModel):
         self.env["svcticket.handoff"]._by_code("lead_reject")._perform(
             ticket, note=self.rejection_note)
         ticket.message_post(body=_("Hold rejected: %s") % self.rejection_note)
+        ticket._mail_hold_rejected(self.rejection_note)
         return {"type": "ir.actions.act_window_close"}
 
 
@@ -200,6 +202,9 @@ class SvcTicketPaymentWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
+        manager = self.env.user.has_group("service_ticket.group_manager")
+        if not manager and not ticket.can_act:
+            raise UserError(_("You do not hold ticket %s.") % ticket.name)
         # 1. the money can never be more than what is still owed
         if self.amount <= 0:
             raise UserError(_("Enter an amount greater than zero."))
@@ -240,6 +245,9 @@ class SvcTicketPaymentWizard(models.TransientModel):
         row = self.env["svcticket.handoff"]._by_code("payment_done")
         row._perform(ticket, note="%s %s" % (self.tender_type, self.reference))
         ticket._mail_payment_recorded(self.amount, self.reference, self.tender_type)
+        # keep "Added for Payment" available until balance is fully cleared
+        if ticket.amount_due > 0:
+            ticket.write({"payment_added_at": False, "payment_added_by": False})
         return {"type": "ir.actions.act_window_close"}
 
 
@@ -257,6 +265,9 @@ class SvcTicketAddedForPaymentWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
+        manager = self.env.user.has_group("service_ticket.group_manager")
+        if not manager and not ticket.can_act:
+            raise UserError(_("You do not hold ticket %s.") % ticket.name)
         ticket._own_attachments(self.proof_ids)
         ticket.write({"payment_added_at": fields.Datetime.now(),
                       "payment_added_by": self.env.user.id})
@@ -283,17 +294,37 @@ class SvcTicketBalanceWaiveWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
+        user = self.env.user
+        manager = user.has_group("service_ticket.group_manager")
+        team = ticket.current_team_id or ticket.team_id
+        is_account_or_facility = bool(
+            team and team.team_type in ("account_team", "facility")
+            and (user in team.member_ids or user in team.lead_ids))
+        if not (manager or is_account_or_facility):
+            raise UserError(_(
+                "Only the accounts team, facility team, or an administrator can "
+                "waive the balance on %s.") % ticket.name)
         if self.waive_amount <= 0:
             raise UserError(_("Enter an amount greater than zero."))
         if self.waive_amount > ticket.amount_due + 0.005:
             raise UserError(_(
-                "Cannot waive %(waive).2f - the remaining balance on %s is only "
+                "Cannot waive %(waive).2f - the remaining balance on %(ticket)s is only "
                 "%(due).2f.") % {"waive": self.waive_amount, "ticket": ticket.name,
                                  "due": ticket.amount_due})
         ticket.write({"amount_waived": ticket.amount_waived + self.waive_amount})
         ticket._log_event("balance_waived", note=self.reason)
         ticket.message_post(body=_("Balance waived: %(amount).2f. Reason: %(reason)s")
                             % {"amount": self.waive_amount, "reason": self.reason})
+        # if balance is now zero, ticket belongs back with facility to resolve
+        if ticket.amount_due <= 0:
+            facility = ticket.team_id or ticket.env["svcticket.team"].search(
+                [("team_type", "=", "facility"), ("active", "=", True)], limit=1)
+            if facility:
+                ticket.write({"current_team_id": facility.id,
+                              "payment_added_at": False,
+                              "payment_added_by": False})
+                ticket._open_clock("facility", note=_("Balance waived - back to facility"))
+                ticket._set_state("in_progress", note=_("Balance waived - back to facility"))
         return {"type": "ir.actions.act_window_close"}
 
 
@@ -315,6 +346,8 @@ class SvcTicketInvoiceRejectWizard(models.TransientModel):
             "invoice_reject_reason": self.reason,
             # back with the facility team so they can submit a corrected invoice
             "state": "in_progress",
+            "payment_added_at": False,
+            "payment_added_by": False,
         })
         ticket.message_post(body=_(
             "Tax invoice <b>rejected</b> by %s.<br/>Reason: %s") % (
@@ -339,11 +372,14 @@ class SvcTicketInvoiceWizard(models.TransientModel):
 
     def action_confirm(self):
         self.ensure_one()
+        ticket = self.ticket_id
+        manager = self.env.user.has_group("service_ticket.group_manager")
+        if not manager and not ticket.can_act:
+            raise UserError(_("You do not hold ticket %s.") % ticket.name)
         if not self.attachment_ids:
             raise UserError(_(
                 "Attach the invoice PDF. Without a file the accounts team has "
                 "nothing to accept, and the ticket can never be resolved."))
-        ticket = self.ticket_id
         ticket._own_attachments(self.attachment_ids)
         ticket.write({
             "invoice_number": self.invoice_number,

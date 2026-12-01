@@ -24,6 +24,8 @@ EVENT_TYPES = [
     ("payment_added", "Added for Payment"),
     ("payment_recorded", "Payment Recorded"),
     ("invoice", "Tax Invoice Submitted"),
+    ("balance_waived", "Balance Waived"),
+    ("duplicate", "Marked as Duplicate"),
     ("resolved", "Resolved"),
     ("closed", "Closed"),
     ("reopened", "Reopened"),
@@ -44,6 +46,7 @@ class SvcTicketEvent(models.Model):
     from_lane = fields.Selection([
         ("facility", "Facility Team"), ("po", "PO Team"),
         ("approver", "Approver"), ("payment", "Payment Team"),
+        ("lead", "Team Lead"),
     ], string="From Lane")
     to_lane = fields.Selection([
         ("facility", "Facility Team"), ("po", "PO Team"),

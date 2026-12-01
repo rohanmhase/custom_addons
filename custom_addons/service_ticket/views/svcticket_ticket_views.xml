@@ -56,17 +56,19 @@
                                  it is read-only from the moment the ticket is raised -->
                             <field name="location_id" options="{'no_create': True}" readonly="1"/>
                             <field name="can_set_category" invisible="1"/>
-                            <field name="category_id" options="{'no_create': True}" readonly="1"
-                                   help="Fixed when the ticket was raised. Ask a Service Ticket manager if the wrong category was picked."/>
+                            <field name="category_id" options="{'no_create': True}"
+                                   readonly="not can_set_category"
+                                   help="Fixed when the ticket was raised. Team lead or manager can correct a wrong category."/>
                             <field name="show_subcategory" invisible="1"/>
                             <field name="show_other_text" invisible="1"/>
                             <field name="subcategory_id" options="{'no_create': True}"
-                                   invisible="not show_subcategory" readonly="1"/>
+                                   invisible="not show_subcategory" readonly="not can_set_category"/>
                             <field name="other_issue_text" placeholder="Describe the issue"
                                    invisible="not show_other_text" required="show_other_text"
                                    readonly="1"/>
-                            <field name="priority_id" options="{'no_create': True}" readonly="1"
-                                   help="Fixed when the ticket was raised."/>
+                            <field name="priority_id" options="{'no_create': True}"
+                                   readonly="not can_set_category"
+                                   help="Fixed when the ticket was raised. Team lead or manager can correct a wrong priority."/>
                         </group>
                         <group string="Ownership">
                             <field name="team_id" options="{'no_create': True}" readonly="1"
@@ -125,9 +127,9 @@
                             <separator string="Attachments"/>
                             <field name="intake_photo_ids" widget="many2many_binary" nolabel="1"/>
                             <field name="cloud_photo_ids" nolabel="1" readonly="1"
-                                   invisible="not cloud_photo_ids">
-                                <tree>
-                                    <field name="kind"/>
+                                   invisible="not cloud_photo_ids"
+                                   domain="[('kind','=','intake')]">
+                                <tree string="S3 Archived Intake Photos">
                                     <field name="filename"/>
                                     <field name="url" widget="url"/>
                                 </tree>
@@ -195,6 +197,14 @@
                                     <field name="invoice_reject_reason" readonly="1"/>
                                 </group>
                             </group>
+                            <field name="cloud_photo_ids" nolabel="1" readonly="1"
+                                   invisible="not cloud_photo_ids"
+                                   domain="[('kind','=','invoice')]">
+                                <tree string="S3 Archived Invoices">
+                                    <field name="filename"/>
+                                    <field name="url" widget="url"/>
+                                </tree>
+                            </field>
                         </page>
 
                         <page string="PO" name="po">
@@ -217,6 +227,14 @@
                                            decoration-danger="state == 'rejected'"/>
                                     <field name="requested_by" optional="hide"/>
                                     <field name="decided_by" optional="hide"/>
+                                </tree>
+                            </field>
+                            <field name="cloud_photo_ids" nolabel="1" readonly="1"
+                                   invisible="not cloud_photo_ids"
+                                   domain="[('kind','=','payment')]">
+                                <tree string="S3 Archived PO Documents">
+                                    <field name="filename"/>
+                                    <field name="url" widget="url"/>
                                 </tree>
                             </field>
                         </page>
@@ -261,6 +279,14 @@
                                     <field name="state" widget="badge"/>
                                 </tree>
                             </field>
+                            <field name="cloud_photo_ids" nolabel="1" readonly="1"
+                                   invisible="not cloud_photo_ids"
+                                   domain="[('kind','=','payment')]">
+                                <tree string="S3 Archived Payment Proofs">
+                                    <field name="filename"/>
+                                    <field name="url" widget="url"/>
+                                </tree>
+                            </field>
                         </page>
 
                         <page string="Resolution" name="resolution">
@@ -268,6 +294,14 @@
                                    placeholder="What was done to fix it?"/>
                             <separator string="Resolution Photos"/>
                             <field name="resolution_photo_ids" widget="many2many_binary" nolabel="1"/>
+                            <field name="cloud_photo_ids" nolabel="1" readonly="1"
+                                   invisible="not cloud_photo_ids"
+                                   domain="[('kind','=','resolution')]">
+                                <tree string="S3 Archived Resolution Photos">
+                                    <field name="filename"/>
+                                    <field name="url" widget="url"/>
+                                </tree>
+                            </field>
                         </page>
 
                         <page string="Timeline" name="timeline">
@@ -283,7 +317,7 @@
                             </field>
                             <separator string="SLA Clocks"/>
                             <field name="sla_line_ids" nolabel="1" readonly="1">
-                                <tree decoration-danger="state == 'running' and deadline and deadline &lt; current_date"
+                                <tree decoration-danger="state == 'breached'"
                                       decoration-warning="state == 'paused'"
                                       decoration-muted="state == 'done'">
                                     <field name="lane"/>
@@ -381,7 +415,7 @@
         <field name="name">svcticket.ticket.tree</field>
         <field name="model">svcticket.ticket</field>
         <field name="arch" type="xml">
-            <tree decoration-danger="sla_breached and state in ('new','acknowledged','in_progress','hold_requested','po_pending','payment_pending')"
+            <tree decoration-danger="sla_breached == True"
                   decoration-muted="state in ('closed', 'cancelled')"
                   decoration-info="state in ('po_pending', 'payment_pending')">
                 <field name="name"/>

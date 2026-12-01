@@ -40,6 +40,39 @@ class SvcTicketPo(models.Model):
     remarks = fields.Text("Rejection Remarks")
 
     token_ids = fields.One2many("svcticket.approval.token", "po_id", "Approval Links")
+    can_approve_po = fields.Boolean(compute="_compute_can_approve_po")
+    can_record_po_on_call = fields.Boolean(compute="_compute_can_record_po_on_call")
+
+    @api.depends("approver_ids.user_id", "state")
+    @api.depends_context("uid")
+    def _compute_can_approve_po(self):
+        user = self.env.user
+        manager = user.has_group("service_ticket.group_manager")
+        for rec in self:
+            rec.can_approve_po = bool(
+                manager or user in rec.approver_ids.mapped("user_id"))
+
+    @api.depends("state")
+    @api.depends_context("uid")
+    def _compute_can_record_po_on_call(self):
+        user = self.env.user
+        manager = user.has_group("service_ticket.group_manager")
+        po_team = self.env["svcticket.team"].sudo().search(
+            [("team_type", "=", "po_team"), ("active", "=", True)], limit=1)
+        account_team = self.env["svcticket.team"].sudo().search(
+            [("team_type", "=", "account_team"), ("active", "=", True)], limit=1)
+        facility_team = self.env["svcticket.team"].sudo().search(
+            [("team_type", "=", "facility"), ("active", "=", True)], limit=1)
+        for rec in self:
+            rec.can_record_po_on_call = bool(
+                manager
+                or (po_team and user in po_team.member_ids)
+                or (po_team and user in po_team.lead_ids)
+                or (account_team and user in account_team.member_ids)
+                or (account_team and user in account_team.lead_ids)
+                or (facility_team and user in facility_team.member_ids)
+                or (facility_team and user in facility_team.lead_ids)
+                or user in rec.approver_ids.mapped("user_id"))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -57,6 +90,11 @@ class SvcTicketPo(models.Model):
             raise UserError(_("Select at least one approver."))
         if not self.amount:
             raise UserError(_("Enter the PO amount."))
+        waiting = self.ticket_id.po_ids.filtered(lambda p: p.state == "pending")
+        if waiting:
+            raise UserError(_(
+                "PO %s is already awaiting approval. Approve or reject it "
+                "before sending another.") % ", ".join(waiting.mapped("name")))
 
         self.state = "pending"
         ticket = self.ticket_id
@@ -81,8 +119,9 @@ class SvcTicketPo(models.Model):
         No clock-based expiry: the link lives as long as the ticket is still
         waiting for a decision. It dies the moment the PO is approved/rejected
         (or the ticket moves on), see svcticket.approval.token._valid().
+        Uses sudo so the PO team can create tokens when sending for approval.
         """
-        return self.env["svcticket.approval.token"].create({
+        return self.env["svcticket.approval.token"].sudo().create({
             "po_id": self.id,
             "user_id": approver.user_id.id,
             "token": secrets.token_urlsafe(32),
@@ -108,10 +147,8 @@ class SvcTicketPo(models.Model):
             "<h3 style='margin:0 0 10px'>PO approval required</h3>"
             "<table style='border-collapse:collapse'>%s</table>"
             "<p style='margin-top:16px'>"
-            "<a href='%s' style='background:#0d6efd;color:#fff;padding:10px 18px;"
-            "text-decoration:none;border-radius:4px;display:inline-block'>Approve</a>&nbsp;"
-            "<a href='%s' style='background:#dc3545;color:#fff;padding:10px 18px;"
-            "text-decoration:none;border-radius:4px;display:inline-block'>Reject</a></p>"
+            "<a href='%s' style='background:#0d6efd;color:#fff;padding:10px 18px;text-decoration:none;border-radius:4px;display:inline-block'>Approve</a>&nbsp;"
+            "<a href='%s' style='background:#dc3545;color:#fff;padding:10px 18px;text-decoration:none;border-radius:4px;display:inline-block'>Reject</a></p>"
             "<p style='color:#666;font-size:12px'>The link stays valid while this "
             "PO is still waiting for a decision.</p></div>"
         ) % (rows, approve_url, reject_url)
@@ -119,16 +156,39 @@ class SvcTicketPo(models.Model):
     def action_approve(self, user=None, on_call=False):
         self.ensure_one()
         user = user or self.env.user
+        manager = user.has_group("service_ticket.group_manager")
+        if not on_call and not manager and user not in self.approver_ids.mapped("user_id"):
+            raise UserError(_(
+                "You are not an approver on PO %s. Only the configured "
+                "approver(s) can approve it.") % self.name)
         if self.state != "pending":
             raise UserError(_("This PO is not awaiting approval."))
+        ticket = self.ticket_id.sudo()
+        if ticket.state in ("cancelled", "rejected"):
+            raise UserError(_(
+                "Cannot approve PO on ticket %s - it is %s.") % (ticket.name, ticket.state))
         self.sudo().write({"state": "approved", "decided_by": user.id,
                            "decided_at": fields.Datetime.now()})
 
-        ticket = self.ticket_id.sudo()   # the approver is outside the ticket's team
-        row = self.env["svcticket.handoff"]._by_code("director_approve")
-        row._perform(ticket, note=_("PO %s approved") % self.name)
+        # Move ticket to accounts team for payment directly.
+        # Do NOT call row._perform() here - that triggers _settle_po which would
+        # approve a *second* pending PO and double the amount_total.
+        team = self.env["svcticket.team"].search(
+            [("team_type", "=", "account_team"), ("active", "=", True)], limit=1)
+        if not team:
+            raise UserError(_(
+                "No active accounts team is configured. Configuration > Teams."))
+        ticket.write({
+            "current_owner_type": "team",
+            "current_approver_ids": [(5, 0, 0)],
+            "current_team_id": team.id,
+            "current_user_id": False,
+        })
+        for line in ticket._open_lines():
+            line.action_close("handoff")
+        ticket.env["svcticket.sla.line"].sudo().open_for(ticket, "payment")
         ticket._set_state("payment_pending", note=_("PO %s approved - sent to accounts") % self.name)
-        ticket._log_event("po_approved", note=self.name)
+        ticket._log_event("po_approved", note=self.name, user_id=user.id)
         ticket._mail_po_decided(self, user, approved=True, on_call=on_call)
         ticket._mail_to_pay(self)
         return True
@@ -148,18 +208,23 @@ class SvcTicketPo(models.Model):
             subtype_xmlid="mail.mt_note", message_type="comment")
         return self.action_approve(user=self.env.user, on_call=True)
 
-    def action_reject(self, remarks, user=None):
+    def action_reject(self, remarks=None, user=None):
         self.ensure_one()
         user = user or self.env.user
-        if not (remarks or "").strip():
-            raise UserError(_("Rejection remarks are mandatory."))
+        manager = user.has_group("service_ticket.group_manager")
+        if not manager and user not in self.approver_ids.mapped("user_id"):
+            raise UserError(_(
+                "You are not an approver on PO %s. Only the configured "
+                "approver(s) can reject it.") % self.name)
         if self.state != "pending":
             raise UserError(_("This PO is not awaiting approval."))
+        if not (remarks or "").strip():
+            remarks = _("Rejected via Odoo interface")
         self.sudo().write({"state": "rejected", "remarks": remarks, "decided_by": user.id,
                            "decided_at": fields.Datetime.now()})
 
         ticket = self.ticket_id.sudo()   # same reason
-        ticket._log_event("po_rejected", note=remarks)
+        ticket._log_event("po_rejected", note=remarks, user_id=user.id)
         # A rejected PO is not a dead ticket: it goes back to the facility team
         # so they can rework it, raise a new PO, or close it.
         row = self.env["svcticket.handoff"]._by_code("po_send_back")

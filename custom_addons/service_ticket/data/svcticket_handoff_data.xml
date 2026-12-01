@@ -216,6 +216,7 @@
             <field name="to_team_type">facility</field>
             <field name="lane">facility</field>
             <field name="clock_policy">run</field>
+            <field name="sets_state">in_progress</field>
             <field name="ask_note" eval="True"/>
             <field name="note_label">What is wrong with the request?</field>
             <field name="is_default" eval="True"/>

@@ -39,6 +39,7 @@ class SvcTicket(models.Model):
     ], default="new", required=True, tracking=True, index=True,
         group_expand="_expand_states")
     color = fields.Integer(compute="_compute_color")
+    active = fields.Boolean("Active", default=True)
 
     location_id = fields.Many2one("svcticket.location", required=True, tracking=True,
                                   index=True, ondelete="restrict")
@@ -114,8 +115,8 @@ class SvcTicket(models.Model):
     assignee_ids = fields.Many2many("res.users", "svcticket_ticket_assignee_rel",
                                     "ticket_id", "user_id", tracking=True)
     is_duplicate = fields.Boolean("Marked as Duplicate", readonly=True, copy=False,
-                                  help="Marked by the category approver when this ticket is a duplicate of "
-                                       "another ticket - kept so the audit trail is not erased.")
+        help="Marked by the category approver when this ticket is a duplicate of "
+             "another ticket - kept so the audit trail is not erased.")
     duplicate_of = fields.Many2one("svcticket.ticket", "Duplicate Of", readonly=True,
                                    copy=False, ondelete="set null")
     can_mark_duplicate = fields.Boolean(compute="_compute_can_mark_duplicate")
@@ -137,7 +138,8 @@ class SvcTicket(models.Model):
         ("approver", "Approver"), ("payment", "Payment Team"),
     ], compute="_compute_lane_state", store=True, index=True)
     lane_state = fields.Selection([
-        ("running", "Running"), ("paused", "Paused"), ("none", "No Clock"),
+        ("running", "Running"), ("paused", "Paused"), ("breached", "Breached"),
+        ("none", "No Clock"),
     ], compute="_compute_lane_state", store=True)
 
     # --------------------------------------------------------------- holds
@@ -150,6 +152,10 @@ class SvcTicket(models.Model):
                                          "ticket_id", "approver_id", "Requested Approvers")
     hold_note = fields.Text()
     hold_reject_note = fields.Text()
+    hold_requested_by = fields.Many2one(
+        "res.users", "Hold Requested By", readonly=True,
+        help="The team member who asked for the hold - they are the facility "
+             "contact for hold / payment mails.")
     pre_hold_state = fields.Char("State Before Hold", default="in_progress")
     hold_started_at = fields.Datetime(readonly=True)
     hold_hours = fields.Float("Total Hold (h)", readonly=True)
@@ -160,9 +166,9 @@ class SvcTicket(models.Model):
     amount_total = fields.Monetary(compute="_compute_amounts", store=True)
     amount_paid = fields.Monetary(compute="_compute_amounts", store=True)
     amount_waived = fields.Monetary("Amount Waived / Written Off", default=0.0,
-                                    help="Balance written off when the ticket is closed without full payment. "
-                                         "Amount due = approved PO minus payments minus the waived amount, "
-                                         "so an audit can see PO 10,000 / paid 9,000 / waived 1,000 / due 0.")
+        help="Balance written off when the ticket is closed without full payment. "
+             "Amount due = approved PO minus payments minus the waived amount, "
+             "so an audit can see PO 10,000 / paid 9,000 / waived 1,000 / due 0.")
     amount_due = fields.Monetary(compute="_compute_amounts", store=True)
     currency_id = fields.Many2one("res.currency", default=lambda self: self.env.company.currency_id)
     invoice_number = fields.Char("Tax Invoice #")
@@ -272,17 +278,18 @@ class SvcTicket(models.Model):
             rec.reporter_phone = phone
 
     @api.depends("po_ids.amount", "po_ids.state", "payment_ids.amount",
-                 "payment_ids.state", "amount_waived")
+                 "payment_ids.state", "payment_ids.deduction_amount",
+                 "amount_waived")
     def _compute_amounts(self):
         for rec in self:
             pos = rec.po_ids.filtered(lambda p: p.state == "approved")
             rec.amount_total = sum(pos.mapped("amount"))
-            rec.amount_paid = sum(rec.payment_ids.filtered(
-                lambda p: p.state in ("recorded", "verified")).mapped("amount"))
-            deductions = sum(p.deduction_amount for p in rec.payment_ids.filtered(
-                lambda p: p.state in ("recorded", "verified")))
+            paid_payments = rec.payment_ids.filtered(
+                lambda p: p.state in ("recorded", "verified"))
+            rec.amount_paid = sum(paid_payments.mapped("amount"))
+            total_deducted = sum(paid_payments.mapped("deduction_amount"))
             rec.amount_due = max(rec.amount_total - rec.amount_paid
-                                 - deductions - rec.amount_waived, 0.0)
+                                 - total_deducted - rec.amount_waived, 0.0)
 
     @api.depends("sla_line_ids.state", "sla_line_ids.lane", "sla_line_ids.sequence")
     def _compute_lane_state(self):
@@ -290,7 +297,7 @@ class SvcTicket(models.Model):
             # the lead's vetting clock runs beside the team's clock - the ticket
             # always reports the team's lane and its deadline
             open_lines = rec.sla_line_ids.filtered(
-                lambda l: l.state in ("running", "paused") and not l.is_vetting)
+                lambda l: l.state in ("running", "paused", "breached") and not l.is_vetting)
             current = open_lines.sorted("sequence")[-1:] if open_lines else open_lines
             rec.active_lane = current.lane if current else False
             rec.lane_state = current.state if current else "none"
@@ -369,8 +376,8 @@ class SvcTicket(models.Model):
                 cat = self.env["svcticket.category"].browse(vals.get("category_id")).exists()
                 sub = self.env["svcticket.category"].browse(vals.get("subcategory_id")).exists()
                 vals["priority_id"] = (
-                        (sub.default_priority_id or cat.default_priority_id).id
-                        or self._fallback_priority().id
+                    (sub.default_priority_id or cat.default_priority_id).id
+                    or self._fallback_priority().id
                 )
         tickets = super().create(vals_list)
         tickets._check_photos("intake")
@@ -392,7 +399,10 @@ class SvcTicket(models.Model):
                     "current_approver_ids": [(6, 0, ticket._approval_approvers().ids)],
                 })
                 ticket._mail_genuine_check()
-            ticket._open_clock("facility", seconds=86400.0)
+            # SLA clock: category override timing first, then priority default.
+            # Never hardcoded 24h — that ignores both the category SLA overrides
+            # and the priority's stage timing.
+            ticket._open_clock("facility")
             ticket._log_event("created", note=ticket.state)
             if not ticket._config_category().requires_approval:
                 # a genuine-check ticket goes to its approver instead (event 2)
@@ -408,13 +418,15 @@ class SvcTicket(models.Model):
         """The Issue section is read-only from the moment the ticket is raised.
 
         Category and priority decide the SLA stages and the routed teams, so a
-        ticket that changes them halfway rewrites its own history. Nobody in the
-        flow may edit them any more; a manager can still fix a genuine mistake
-        from the form (or by import) when the reporter picked the wrong one.
+        ticket that changes them halfway rewrites its own history. Only the
+        team lead of the holding team or a manager may correct a wrong pick.
         """
-        manager = self.env.user.has_group("service_ticket.group_manager")
+        user = self.env.user
+        manager = user.has_group("service_ticket.group_manager")
         for rec in self:
-            rec.can_set_category = manager
+            team = rec.current_team_id or rec.team_id
+            is_lead = bool(team and user in team.lead_ids)
+            rec.can_set_category = manager or is_lead
 
     @api.depends("current_owner_type", "current_team_id", "state")
     @api.depends_context("uid")
@@ -440,7 +452,7 @@ class SvcTicket(models.Model):
                         "The Issue section of %s is fixed: the category and the "
                         "priority cannot be changed after the ticket is raised. "
                         "Ask a Service Ticket manager if the wrong one was picked.")
-                                    % ticket.name)
+                        % ticket.name)
         res = super().write(vals)
         if "resolution_photo_ids" in vals:
             for ticket in self:
@@ -474,11 +486,11 @@ class SvcTicket(models.Model):
             ticket.message_post(body=_(
                 "Category / priority set to <b>%s</b> / <b>%s</b> by %s. "
                 "The SLA clock restarted on %s (deadline %s).") % (
-                                         (ticket.subcategory_id or ticket.category_id).display_name,
-                                         ticket.priority_id.display_name or "-",
-                                         self.env.user.name,
-                                         stage.name if stage else _("the first stage"),
-                                         fields.Datetime.to_string(ticket.sla_deadline) or _("paused")))
+                (ticket.subcategory_id or ticket.category_id).display_name,
+                ticket.priority_id.display_name or "-",
+                self.env.user.name,
+                stage.name if stage else _("the first stage"),
+                fields.Datetime.to_string(ticket.sla_deadline) or _("paused")))
 
     @api.model
     def _fallback_priority(self):
@@ -553,7 +565,7 @@ class SvcTicket(models.Model):
                 with self.env.cr.savepoint():
                     self._repair_attachment_links()
                     ICP.set_param(marker, "1")
-            except Exception:  # never block an install/upgrade
+            except Exception:                 # never block an install/upgrade
                 _logger.exception("attachment repair failed")
         return res
 
@@ -621,10 +633,10 @@ class SvcTicket(models.Model):
             intro = _("You hold %d open ticket%s (%s).") % (
                 len(tickets), "s" if len(tickets) > 1 else "", summary)
             body = (
-                    "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
-                    "<h3 style='margin:0 0 6px'>Daily digest - %s</h3>"
-                    "<p style='margin:0 0 8px'>%s</p>"
-                    % (fields.Date.context_today(self), intro))
+                "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
+                "<h3 style='margin:0 0 6px'>Daily digest - %s</h3>"
+                "<p style='margin:0 0 8px'>%s</p>"
+                % (fields.Date.context_today(self), intro))
             if rows:
                 cells = "".join(
                     "<tr><td style='padding:6px 10px;border:1px solid #e3e3e3'>%s</td>"
@@ -637,6 +649,10 @@ class SvcTicket(models.Model):
                 _("Daily digest: your open tickets (%s)") % fields.Date.context_today(self),
                 body)
         return True
+
+    def unlink(self):
+        """Archive instead of hard delete - tickets are never truly deleted."""
+        return self.write({"active": False})
 
 
 class SvcTicketConversationLog(models.Model):
