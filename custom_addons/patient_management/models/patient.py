@@ -67,7 +67,7 @@ class Patient(models.Model):
         '|',
         '&',
         ('stage_id.name', '=', 'Event Done'),  # Only look at Event Done stage
-        ('date_begin', '>=', fields.Datetime.now() - relativedelta(months=3)),  # Within 3 months
+        ('date_begin', '>=', fields.Datetime.now() - relativedelta(months=4)),  # Within 4 months
         ('name', 'in', ['Others', 'Old Event'])  # Always include your custom options
     ])
 
