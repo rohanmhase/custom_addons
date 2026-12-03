@@ -34,14 +34,14 @@ class Enrollment(models.Model):
     pain_other = fields.Boolean(string="Other Therapy")
     pain_multi = fields.Boolean(string="Multi-Joint Therapy")
     enrolled_for = fields.Char(string="Enrolled For", compute="_compute_enrolled_for", store=True, tracking=True)
-    day_everyday = fields.Boolean(string="Everyday", tracking=True)
-    day_mon = fields.Boolean(string="Mon", tracking=True)
-    day_tue = fields.Boolean(string="Tue", tracking=True)
-    day_wed = fields.Boolean(string="Wed", tracking=True)
-    day_thu = fields.Boolean(string="Thu", tracking=True)
-    day_fri = fields.Boolean(string="Fri", tracking=True)
-    day_sat = fields.Boolean(string="Sat", tracking=True)
-    day_sun = fields.Boolean(string="Sun", tracking=True)
+    day_everyday = fields.Boolean(string="Everyday")
+    day_mon = fields.Boolean(string="Mon")
+    day_tue = fields.Boolean(string="Tue")
+    day_wed = fields.Boolean(string="Wed")
+    day_thu = fields.Boolean(string="Thu")
+    day_fri = fields.Boolean(string="Fri")
+    day_sat = fields.Boolean(string="Sat")
+    day_sun = fields.Boolean(string="Sun")
 
     slotting_days = fields.Char(
         string="Slotting Days",
