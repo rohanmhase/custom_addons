@@ -124,7 +124,7 @@
                         </page>
                         <page string="SLA Timing Overrides" name="sla_overrides">
                             <group string="Custom SLA per Priority Level">
-                                <field name="sla_override_ids" nolabel="1">
+                                <field name="sla_override_ids" nolabel="1" colspan="2">
                                     <tree editable="bottom">
                                         <field name="priority_id"/>
                                         <field name="level"/>

@@ -109,9 +109,7 @@ class SvcTicketFlow(models.Model):
 
     def _can_approve_ticket(self):
         self.ensure_one()
-        if self.env.user.has_group("service_ticket.group_manager"):
-            return True
-        return self.env.user in self._approval_approvers().mapped("user_id")
+        return self.env.user in self.current_approver_ids.mapped("user_id")
 
     def action_approve_ticket(self):
         for ticket in self:
@@ -185,6 +183,7 @@ class SvcTicketFlow(models.Model):
             ticket.write({"assignee_ids": [(4, self.env.uid)],
                           "acknowledged_at": fields.Datetime.now()})
             ticket._set_state("acknowledged", note=_("Accepted"))
+            ticket._advance_to_fix_clock()
         return True
 
     def action_start_work(self):
@@ -200,18 +199,8 @@ class SvcTicketFlow(models.Model):
                 vals["assignee_ids"] = [(4, self.env.uid)]
             ticket.write(vals)
             ticket._set_state("in_progress", note=_("Work started"))
-            # advance the SLA stage when work actually starts
-            next_stage = ticket._next_stage(ticket.sla_stage_id)
-            if next_stage:
-                ticket.write({"sla_stage_id": next_stage.id})
-                # restart the clock deadline with the new stage's time
-                stage_seconds = next_stage._seconds()
-                window = team_window(ticket.current_team_id or ticket.team_id)
-                new_deadline = _to_utc(add_working_seconds(_now_ist(), stage_seconds, window))
-                ticket.sla_line_ids.filtered(
-                    lambda l: l.state == "running" and not l.is_vetting).write(
-                    {"stage_id": next_stage.id, "deadline": new_deadline})
-                ticket.sla_deadline = new_deadline
+            # Start Work can be used directly, without pressing Accept first.
+            ticket._advance_to_fix_clock()
         return True
 
     # ================================================================ holds
@@ -323,7 +312,7 @@ class SvcTicketFlow(models.Model):
                 raise UserError(_(
                     "Only the accounts team holding %s can accept its tax invoice.")
                     % ticket.name)
-            if not ticket.invoice_attachment_ids:
+            if not ticket.has_invoice_document:
                 raise UserError(_("There is no invoice attached to accept."))
             ticket.write({
                 "invoice_accepted": True,
@@ -365,7 +354,7 @@ class SvcTicketFlow(models.Model):
                 raise UserError(_(
                     "Only the accounts team holding %s can reject its tax invoice.")
                     % ticket.name)
-            if not ticket.invoice_attachment_ids:
+            if not ticket.has_invoice_document:
                 raise UserError(_("There is no invoice attached to reject."))
             ticket._log_event("invoice", note=_("rejected"))
         return {

@@ -57,6 +57,9 @@ class SvcTicketSlaLine(models.Model):
 
     ticket_id = fields.Many2one("svcticket.ticket", required=True, ondelete="cascade", index=True)
     lane = fields.Selection(LANES, required=True, default="facility", index=True)
+    clock_team_id = fields.Many2one(
+        "svcticket.team", string="Team Responsible",
+        index=True, ondelete="set null")
     stage_id = fields.Many2one("svcticket.sla.stage", "Stage", ondelete="set null")
     stage_name = fields.Char(related="stage_id.name", store=True)
     sequence = fields.Integer(default=10)
@@ -84,8 +87,9 @@ class SvcTicketSlaLine(models.Model):
     # ------------------------------------------------------------- helpers
     def _window(self):
         self.ensure_one()
+        team = self.clock_team_id or self.ticket_id.current_team_id or self.ticket_id.team_id
         return (WorkWindow.always_on() if self.timer_type == "24_7"
-                else team_window(self.ticket_id.current_team_id or self.ticket_id.team_id))
+                else team_window(team))
 
     @staticmethod
     def _seconds(stage):
@@ -176,6 +180,7 @@ class SvcTicketSlaLine(models.Model):
             "sequence": last_seq + 10, "timer_type": timer_type,
             "deadline": _to_utc(add_working_seconds(
                 _now_ist(), effective_seconds, window)),
+            "clock_team_id": ticket.current_team_id.id or False,
         })
         if start_paused:
             line.action_pause("created paused")
@@ -397,6 +402,44 @@ class SvcTicketSlaTicket(models.Model):
             ("priority_id", "=", self.priority_id.id),
             ("active", "=", True), ("level", ">", current.level),
         ], order="level", limit=1)
+    def _fix_stage(self):
+        self.ensure_one()
+        acknowledge_stage = self._first_stage()
+        return self._next_stage(acknowledge_stage) or acknowledge_stage
+
+    def _advance_to_fix_clock(self):
+        for ticket in self:
+            fix_stage = ticket._fix_stage()
+            if not fix_stage:
+                continue
+
+            home_clock = ticket.sla_line_ids.filtered(
+                lambda line: line.clock_team_id == ticket.team_id
+                and line.state in ("running", "paused", "breached")
+                and not line.is_vetting
+            ).sorted("sequence")[-1:]
+            if not home_clock or home_clock.stage_id == fix_stage:
+                continue
+
+            seconds = fix_stage._seconds()
+            category = ticket.subcategory_id or ticket.category_id
+            timing = (category.get_sla_timing(ticket.priority_id, fix_stage.level)
+                      if category and ticket.priority_id else False)
+            if timing:
+                seconds = float(timing[0]) * {
+                    "minutes": 60.0, "hours": 3600.0, "days": 86400.0,
+                }.get(timing[1], 3600.0)
+
+            home_clock.write({
+                "stage_id": fix_stage.id,
+                "state": "running",
+                "paused_at": False,
+                "remaining_seconds": 0.0,
+                "deadline": _to_utc(add_working_seconds(
+                    _now_ist(), seconds, home_clock._window())),
+            })
+            home_clock._sync_ticket()
+        return True
 
     def _team_for_lane(self, lane):
         """Fallback owner for a lane, used only when no routing rule set one."""

@@ -174,7 +174,21 @@ class SvcTicket(models.Model):
     invoice_number = fields.Char("Tax Invoice #")
     invoice_attachment_ids = fields.Many2many("ir.attachment", "svcticket_invoice_rel",
                                               "ticket_id", "attachment_id", "Tax Invoices")
+    has_invoice_document = fields.Boolean(compute="_compute_has_invoice_document")
 
+    @api.depends(
+        "invoice_attachment_ids",
+        "cloud_photo_ids.kind",
+        "cloud_photo_ids.is_current",
+    )
+    def _compute_has_invoice_document(self):
+        for ticket in self:
+            ticket.has_invoice_document = bool(
+                ticket.invoice_attachment_ids
+                or ticket.cloud_photo_ids.filtered(
+                    lambda photo: photo.kind == "invoice" and photo.is_current
+                )
+            )
     # ------------------------------------------------------------ closing
     resolution_notes = fields.Text()
     draft_message = fields.Html("Quick Message", sanitize=True)
@@ -443,6 +457,11 @@ class SvcTicket(models.Model):
     ROUTING_FIELDS = ("category_id", "subcategory_id", "priority_id")
 
     def write(self, vals):
+        if "description" in vals:
+            raise UserError(_(
+                "The original description is locked after submission. "
+                "Use Communication to add updates."
+            ))
         needs_recalc = (bool(set(self.ROUTING_FIELDS) & set(vals))
                         and not self.env.context.get("svcticket_no_recalc"))
         if needs_recalc:
@@ -676,6 +695,17 @@ class SvcTicketCloudPhoto(models.Model):
     kind = fields.Selection([
         ("intake", "Issue"), ("resolution", "Resolution"),
         ("payment", "Payment Proof"), ("invoice", "Tax Invoice"),
+        ("po", "PO Document"),
     ], required=True, default="intake")
     filename = fields.Char(required=True)
-    url = fields.Char("S3 URL", required=True)
+    object_key = fields.Char("S3 Object Key", index=True)
+    url = fields.Char("S3 URL")
+    is_current = fields.Boolean("Current", default=True, index=True)
+
+    def action_download(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_url",
+            "url": "/svcticket/document/%s/download" % self.id,
+            "target": "self",
+        }

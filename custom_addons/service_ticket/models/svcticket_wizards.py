@@ -99,7 +99,7 @@ class SvcTicketPoWizard(models.TransientModel):
     vendor_name = fields.Char("Vendor", required=True)
     amount = fields.Monetary(required=True, currency_field="currency_id")
     currency_id = fields.Many2one(related="ticket_id.currency_id")
-    po_reference = fields.Char("PO Number / Reference")
+    po_reference = fields.Char("PO Number / Reference", required=True)
     approver_ids = fields.Many2many(
         "svcticket.approver", string="Send To", required=True,
         help="Anyone from the approver directory.")
@@ -119,11 +119,15 @@ class SvcTicketPoWizard(models.TransientModel):
 
     def action_send(self):
         self.ensure_one()
+        po_reference = (self.po_reference or "").strip()
+        if not po_reference:
+            raise UserError(_("Enter the actual PO number / reference."))
         if not self.attachment_ids:
             raise UserError(_("Attach the PO document (PDF) before sending for approval."))
         self.ticket_id._own_attachments(self.attachment_ids)
         po = self.env["svcticket.po"].create({
             "ticket_id": self.ticket_id.id,
+            "name": po_reference,
             "vendor_name": self.vendor_name,
             "amount": self.amount,
             "note": self.note or self.po_reference,
@@ -132,6 +136,8 @@ class SvcTicketPoWizard(models.TransientModel):
             "attachment_ids": [(6, 0, self.attachment_ids.ids)],
         })
         po.action_send_for_approval()
+        from .s3_storage import upload_attachments
+        upload_attachments(self.env, self.ticket_id, self.attachment_ids, "po")
         return {"type": "ir.actions.act_window_close"}
 
 
@@ -269,6 +275,8 @@ class SvcTicketAddedForPaymentWizard(models.TransientModel):
         if not manager and not ticket.can_act:
             raise UserError(_("You do not hold ticket %s.") % ticket.name)
         ticket._own_attachments(self.proof_ids)
+        from .s3_storage import upload_attachments
+        upload_attachments(self.env, ticket, self.proof_ids, "payment")
         ticket.write({"payment_added_at": fields.Datetime.now(),
                       "payment_added_by": self.env.user.id})
         row = self.env["svcticket.handoff"]._by_code("added_for_payment")
@@ -338,6 +346,9 @@ class SvcTicketInvoiceRejectWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
+        ticket.cloud_photo_ids.sudo().filtered(
+            lambda photo: photo.kind == "invoice" and photo.is_current
+        ).write({"is_current": False})
         ticket.write({
             "invoice_accepted": False,
             "invoice_attachment_ids": [(5, 0, 0)],

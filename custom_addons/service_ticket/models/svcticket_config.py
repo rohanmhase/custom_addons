@@ -187,20 +187,15 @@ class SvcTicketPriority(models.Model):
     # ---------------------------------------------------------- default SLA
     DEFAULT_STAGES = {
         "P1": [("Acknowledge", 1, "hours", "escalate_next"),
-               ("Fix", 4, "hours", "escalate_next"),
-               ("Resolve", 8, "hours", "escalate_next")],
+               ("Fix", 4, "hours", "escalate_next")],
         "P2": [("Acknowledge", 2, "hours", "escalate_next"),
-               ("Fix", 24, "hours", "escalate_next"),
-               ("Resolve", 48, "hours", "escalate_next")],
+               ("Fix", 24, "hours", "escalate_next")],
         "P3": [("Acknowledge", 4, "hours", "escalate_next"),
-               ("Fix", 72, "hours", "escalate_next"),
-               ("Resolve", 120, "hours", "escalate_next")],
+               ("Fix", 72, "hours", "escalate_next")],
         "P4": [("Acknowledge", 8, "hours", "notify_only"),
-               ("Fix", 7, "days", "notify_only"),
-               ("Resolve", 14, "days", "escalate_next")],
+               ("Fix", 7, "days", "notify_only")],
         "UNK": [("Acknowledge", 4, "hours", "escalate_next"),
-                ("Fix", 72, "hours", "escalate_next"),
-                ("Resolve", 7, "days", "escalate_next")],
+                ("Fix", 72, "hours", "escalate_next")],
     }
 
     @api.model

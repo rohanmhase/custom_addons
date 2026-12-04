@@ -52,7 +52,7 @@ class SvcTicketMail(models.Model):
     def _facility_members_only(self):
         """Facility team members without leads - used for ticket-raised mail."""
         self.ensure_one()
-        team = self.env["svcticket.team"].sudo().search(
+        team = self.team_id or self.env["svcticket.team"].sudo().search(
             [("team_type", "=", "facility"), ("active", "=", True)], limit=1)
         return team.sudo().member_ids.mapped("partner_id") if team else self.env["res.partner"]
 

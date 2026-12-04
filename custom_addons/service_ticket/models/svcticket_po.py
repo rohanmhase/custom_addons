@@ -178,15 +178,27 @@ class SvcTicketPo(models.Model):
         if not team:
             raise UserError(_(
                 "No active accounts team is configured. Configuration > Teams."))
+        fix_stage = ticket._fix_stage()
+        for line in ticket._open_lines():
+            if (line.clock_team_id == ticket.team_id
+                    and line.stage_id == fix_stage):
+                if line.state in ("running", "breached"):
+                    line.action_pause(_("Home Team Fix time preserved during PO approval"))
+            else:
+                line.action_close("handoff")
+
         ticket.write({
             "current_owner_type": "team",
             "current_approver_ids": [(5, 0, 0)],
             "current_team_id": team.id,
             "current_user_id": False,
         })
-        for line in ticket._open_lines():
-            line.action_close("handoff")
-        ticket.env["svcticket.sla.line"].sudo().open_for(ticket, "payment")
+
+        account_rule = ticket.env["svcticket.handoff"]._by_code(
+            "director_approve_manual" if on_call else "director_approve")
+        ticket.env["svcticket.sla.line"].sudo().open_for(
+            ticket, "payment", stage=fix_stage,
+            seconds=account_rule._seconds(ticket))
         ticket._set_state("payment_pending", note=_("PO %s approved - sent to accounts") % self.name)
         ticket._log_event("po_approved", note=self.name, user_id=user.id)
         ticket._mail_po_decided(self, user, approved=True, on_call=on_call)

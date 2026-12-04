@@ -294,15 +294,18 @@ class SvcTicketHandoff(models.Model):
         #    spent. A new clock starts only when the ticket changes lane
         #    (facility -> PO -> accounts -> facility).
         open_lines = ticket._open_lines()
-        existing = open_lines.filtered(lambda l: l.lane == self.lane)[:1]
+        existing = open_lines.filtered(
+            lambda line: line.lane == self.lane
+                         and line.clock_team_id == ticket.current_team_id
+        )[:1]
         if existing:
             limit = self._seconds(ticket)
-            if limit:
+            if limit and existing.clock_team_id != ticket.team_id:
                 # a time_limit on this routing rule restarts the clock with
                 # the new limit - same lane, fresh deadline
                 existing.action_close("time_limit_reset")
                 self.env["svcticket.sla.line"].sudo().open_for(
-                    ticket, self.lane, seconds=limit)
+                    ticket, self.lane, stage=ticket._fix_stage(), seconds=limit)
             elif self.clock_policy == "pause" and existing.state == "running":
                 existing.action_pause(_("Waiting on %s") %
                                       (ticket.waiting_on or _("the owner")))
@@ -322,8 +325,15 @@ class SvcTicketHandoff(models.Model):
             return True
 
         # 2. the ticket changes lane -> close the old clock
+        # Preserve the Home Team's Fix budget; close other teams' task clocks.
+        fix_stage = ticket._fix_stage()
         for line in open_lines:
-            line.action_close("handoff")
+            if (line.clock_team_id == ticket.team_id
+                    and line.stage_id == fix_stage):
+                if line.state in ("running", "breached"):
+                    line.action_pause(_("Home Team Fix time preserved during handoff"))
+            else:
+                line.action_close("handoff")
 
         # Everything below writes the ticket *after* it has changed hands, so the
         # acting user is often not allowed to write it any more (record rules).
@@ -338,14 +348,32 @@ class SvcTicketHandoff(models.Model):
         # new lane = new SLA context, reset escalation counter
         ticket.write({"escalation_level": 0})
 
-        # 4. the clock
-        if self.clock_policy == "pause":
-            line = self.env["svcticket.sla.line"].sudo().open_for(
-                ticket, self.lane, seconds=self._seconds(ticket))
-            line.action_pause(_("Waiting on %s") % (ticket.waiting_on or "the owner"))
+        # 4. Resume the Home Team's saved Fix budget, or start a fresh task clock
+        # for a different team.
+        fix_stage = ticket._fix_stage()
+        if ticket.current_team_id == ticket.team_id:
+            home_clock = ticket.sla_line_ids.filtered(
+                lambda line: line.clock_team_id == ticket.team_id
+                             and line.stage_id == fix_stage
+                             and line.state == "paused"
+                             and not line.is_vetting
+            ).sorted("sequence")[-1:]
+
+            if home_clock:
+                line = home_clock
+                if self.clock_policy == "run":
+                    line.action_resume(_("Home Team resumed remaining Fix time"))
+            else:
+                line = self.env["svcticket.sla.line"].sudo().open_for(
+                    ticket, self.lane, stage=fix_stage,
+                    seconds=self._seconds(ticket),
+                    start_paused=self.clock_policy == "pause")
         else:
-            self.env["svcticket.sla.line"].sudo().open_for(
-                ticket, self.lane, seconds=self._seconds(ticket))
+            line = self.env["svcticket.sla.line"].sudo().open_for(
+                ticket, self.lane, stage=fix_stage,
+                seconds=self._seconds(ticket))
+            if self.clock_policy == "pause":
+                line.action_pause(_("Paused by routing rule"))
 
         # 5. settle any PO that was waiting for a decision
         self._settle_po(ticket)

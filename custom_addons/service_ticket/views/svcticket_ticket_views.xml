@@ -47,7 +47,9 @@
 
                     <div class="oe_title">
                         <label for="name"/>
-                        <h1><field name="name" readonly="1"/></h1>
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
                     </div>
 
                     <group>
@@ -123,7 +125,7 @@
                     <notebook>
                         <page string="Details" name="details">
                             <separator string="Description"/>
-                            <field name="description" nolabel="1" placeholder="What happened?"/>
+                            <field name="description" nolabel="1" placeholder="What happened?" readonly="id"/>
                             <separator string="Attachments"/>
                             <field name="intake_photo_ids" widget="many2many_binary" nolabel="1"/>
                             <field name="cloud_photo_ids" nolabel="1" readonly="1"
@@ -131,7 +133,8 @@
                                    domain="[('kind','=','intake')]">
                                 <tree string="S3 Archived Intake Photos">
                                     <field name="filename"/>
-                                    <field name="url" widget="url"/>
+                                    <button name="action_download" type="object"
+                                            string="Download" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
@@ -173,6 +176,7 @@
                                 <!-- the accounts team decides here, on the invoice itself;
                                      nobody else on the ticket ever sees these two -->
                                 <field name="can_vet_invoice" invisible="1"/>
+                                <field name="has_invoice_document" invisible="1"/>
                                 <button name="action_accept_invoice" type="object"
                                         string="Accept Invoice" class="btn-success"
                                         invisible="not can_vet_invoice or not invoice_attachment_ids or invoice_accepted"/>
@@ -202,7 +206,10 @@
                                    domain="[('kind','=','invoice')]">
                                 <tree string="S3 Archived Invoices">
                                     <field name="filename"/>
-                                    <field name="url" widget="url"/>
+                                    <field name="is_current" string="Current"/>
+                                    <button name="action_download" type="object"
+                                            string="Download" class="btn-link"/>
+
                                 </tree>
                             </field>
                         </page>
@@ -231,10 +238,11 @@
                             </field>
                             <field name="cloud_photo_ids" nolabel="1" readonly="1"
                                    invisible="not cloud_photo_ids"
-                                   domain="[('kind','=','payment')]">
+                                   domain="[('kind','=','po')]">
                                 <tree string="S3 Archived PO Documents">
                                     <field name="filename"/>
-                                    <field name="url" widget="url"/>
+                                    <button name="action_download" type="object"
+                                            string="Download" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
@@ -284,7 +292,8 @@
                                    domain="[('kind','=','payment')]">
                                 <tree string="S3 Archived Payment Proofs">
                                     <field name="filename"/>
-                                    <field name="url" widget="url"/>
+                                    <button name="action_download" type="object"
+                                            string="Download" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
@@ -299,7 +308,8 @@
                                    domain="[('kind','=','resolution')]">
                                 <tree string="S3 Archived Resolution Photos">
                                     <field name="filename"/>
-                                    <field name="url" widget="url"/>
+                                    <button name="action_download" type="object"
+                                            string="Download" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
@@ -386,20 +396,30 @@
                     <t t-name="kanban-box">
                         <div t-attf-class="oe_kanban_global_click o_svcticket_card oe_kanban_color_#{kanban_getcolor(record.color.raw_value)}">
                             <div class="o_svcticket_card__head">
-                                <strong><field name="name"/></strong>
+                                <strong>
+                                    <field name="name"/>
+                                </strong>
                                 <span t-if="record.sla_breached.raw_value" class="badge text-bg-danger">SLA</span>
                             </div>
                             <div class="o_svcticket_card__location">
-                                <i class="fa fa-map-marker" title="Location"/> <field name="location_id"/>
+                                <i class="fa fa-map-marker" title="Location"/>
+                                <field name="location_id"/>
                             </div>
                             <div class="o_svcticket_card__meta">
-                                <span><field name="category_id"/></span>
-                                <span><field name="priority_id"/></span>
+                                <span>
+                                    <field name="category_id"/>
+                                </span>
+                                <span>
+                                    <field name="priority_id"/>
+                                </span>
                             </div>
                             <div class="o_svcticket_card__foot">
-                                <span class="o_svcticket_card__lane"><field name="active_lane"/></span>
+                                <span class="o_svcticket_card__lane">
+                                    <field name="active_lane"/>
+                                </span>
                                 <span t-if="record.sla_deadline.raw_value" class="o_svcticket_card__clock">
-                                    <i class="fa fa-clock-o" title="Deadline"/> <field name="sla_deadline"/>
+                                    <i class="fa fa-clock-o" title="Deadline"/>
+                                    <field name="sla_deadline"/>
                                 </span>
                                 <field name="assignee_ids" widget="many2many_avatar_user"/>
                             </div>
@@ -505,7 +525,8 @@
             ('current_team_id.member_ids', 'in', [uid]),
             ('current_team_id.lead_ids', 'in', [uid]),
             ('current_user_id', '=', uid),
-            ('current_approver_ids.user_id', '=', uid)]</field>
+            ('current_approver_ids.user_id', '=', uid)]
+        </field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Nothing assigned to you.</p>
         </field>
