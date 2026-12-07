@@ -320,7 +320,7 @@
                         </group>
                     </group>
                     <group string="Escalation Levels">
-                        <field name="escalation_rule_ids" nolabel="1">
+                        <field name="escalation_rule_ids" nolabel="1" colspan="2">
                             <tree editable="bottom">
                                 <field name="level"/>
                                 <field name="user_ids" widget="many2many_tags"/>

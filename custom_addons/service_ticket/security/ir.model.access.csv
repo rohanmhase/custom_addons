@@ -29,6 +29,8 @@ access_stage_user,stage.user,model_svcticket_sla_stage,group_user,1,0,0,0
 access_stage_manager,stage.manager,model_svcticket_sla_stage,group_manager,1,1,1,1
 access_team_user,team.user,model_svcticket_team,group_user,1,0,0,0
 access_team_manager,team.manager,model_svcticket_team,group_manager,1,1,1,1
+access_team_escalation_manager,team.escalation.manager,model_svcticket_team_escalation,group_manager,1,1,1,1
+access_team_escalation_system,team.escalation.system,model_svcticket_team_escalation,base.group_system,1,1,1,1
 access_approver_user,approver.user,model_svcticket_approver,group_user,1,0,0,0
 access_approver_manager,approver.manager,model_svcticket_approver,group_manager,1,1,1,1
 access_hold_reason_user,hold.reason.user,model_svcticket_hold_reason,group_user,1,0,0,0
