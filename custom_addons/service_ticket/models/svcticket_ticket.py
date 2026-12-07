@@ -60,6 +60,10 @@ class SvcTicket(models.Model):
         compute="_compute_can_vet_invoice",
         help="Only the accounts team that is holding the ticket may accept or "
              "reject the tax invoice.")
+    can_record_payment = fields.Boolean(
+        compute="_compute_can_record_payment",
+        help="Accounts team members may record payments while a balance remains.")
+
     priority_id = fields.Many2one("svcticket.priority", tracking=True, ondelete="restrict")
     priority_sequence = fields.Integer(related="priority_id.sequence", store=True, index=True)
     description = fields.Html(sanitize=True)
@@ -94,9 +98,12 @@ class SvcTicket(models.Model):
     ], readonly=True)
     prev_team_id = fields.Many2one("svcticket.team", readonly=True)
     prev_user_id = fields.Many2one("res.users", readonly=True)
+    docs_requested_by_id = fields.Many2one(
+        "res.users", string="Documents Requested By", readonly=True, copy=False)
     can_act = fields.Boolean(compute="_compute_can_act",
                              help="True when the current user holds the ticket.")
     can_vet_hold = fields.Boolean(compute="_compute_can_act")
+    can_submit_invoice = fields.Boolean(compute="_compute_can_act")
     handoff_option_ids = fields.One2many(
         "svcticket.handoff", compute="_compute_handoff_options",
         string="What can happen next")
@@ -136,6 +143,7 @@ class SvcTicket(models.Model):
     active_lane = fields.Selection([
         ("facility", "Facility Team"), ("po", "PO Team"),
         ("approver", "Approver"), ("payment", "Payment Team"),
+        ("reporter", "Reporter"),
     ], compute="_compute_lane_state", store=True, index=True)
     lane_state = fields.Selection([
         ("running", "Running"), ("paused", "Paused"), ("breached", "Breached"),
@@ -174,6 +182,8 @@ class SvcTicket(models.Model):
     invoice_number = fields.Char("Tax Invoice #")
     invoice_attachment_ids = fields.Many2many("ir.attachment", "svcticket_invoice_rel",
                                               "ticket_id", "attachment_id", "Tax Invoices")
+    invoice_record_ids = fields.One2many(
+        "svcticket.invoice.record", "ticket_id", "Invoice Decisions")
     has_invoice_document = fields.Boolean(compute="_compute_has_invoice_document")
 
     @api.depends(
@@ -233,7 +243,8 @@ class SvcTicket(models.Model):
                 rec.waiting_on = rec.current_user_id.name or ""
 
     @api.depends("current_owner_type", "current_team_id", "current_user_id",
-                 "assignee_ids", "state")
+                 "assignee_ids", "state", "team_id", "team_id.team_type",
+                 "team_id.member_ids", "team_id.lead_ids")
     @api.depends_context("uid")
     def _compute_can_act(self):
         user = self.env.user
@@ -251,10 +262,16 @@ class SvcTicket(models.Model):
                     or (team and user in team.member_ids)
                     or (team and user in team.lead_ids)
                 )
+            home_team = rec.team_id
+            is_home_facility_member = bool(
+                home_team
+                and home_team.team_type == "facility"
+                and (user in home_team.member_ids or user in home_team.lead_ids)
+            )
             rec.can_act = bool(manager or holds)
-            rec.can_vet_hold = bool(
-                manager or (team and user in team.lead_ids)
-                or (rec.current_owner_type == "lead" and rec.current_user_id == user)
+            rec.can_vet_hold = bool(team and user in team.lead_ids)
+            rec.can_submit_invoice = bool(
+                manager or holds or is_home_facility_member
             )
 
     @api.depends("category_id", "subcategory_id")
@@ -305,14 +322,33 @@ class SvcTicket(models.Model):
             rec.amount_due = max(rec.amount_total - rec.amount_paid
                                  - total_deducted - rec.amount_waived, 0.0)
 
-    @api.depends("sla_line_ids.state", "sla_line_ids.lane", "sla_line_ids.sequence")
+    @api.depends(
+        "sla_line_ids.state",
+        "sla_line_ids.lane",
+        "sla_line_ids.sequence",
+        "sla_line_ids.paused_at",
+        "sla_line_ids.is_vetting",
+    )
     def _compute_lane_state(self):
         for rec in self:
-            # the lead's vetting clock runs beside the team's clock - the ticket
-            # always reports the team's lane and its deadline
+            # Vetting clocks run beside the ticket's own clock and are not
+            # used to determine the displayed lane.
             open_lines = rec.sla_line_ids.filtered(
-                lambda l: l.state in ("running", "paused", "breached") and not l.is_vetting)
-            current = open_lines.sorted("sequence")[-1:] if open_lines else open_lines
+                lambda line:
+                line.state in ("running", "paused", "breached")
+                and not line.is_vetting
+            )
+            running = open_lines.filtered(
+                lambda line: line.state == "running"
+            ).sorted("sequence")[-1:]
+            paused = open_lines.filtered(
+                lambda line: line.state == "paused"
+            ).sorted("sequence")[-1:]
+            breached = open_lines.filtered(
+                lambda line: line.state == "breached"
+            ).sorted("sequence")[-1:]
+
+            current = running or paused or breached
             rec.active_lane = current.lane if current else False
             rec.lane_state = current.state if current else "none"
 
@@ -453,6 +489,21 @@ class SvcTicket(models.Model):
                 rec.current_owner_type == "team" and team
                 and team.team_type == "account_team"
                 and (user in team.member_ids or user in team.lead_ids))
+
+    @api.depends_context("uid")
+    def _compute_can_record_payment(self):
+        """Accounts members may record payments even when another team holds the ticket."""
+        user = self.env.user
+        account_team = self.env["svcticket.team"].sudo().search([
+            ("team_type", "=", "account_team"),
+            ("active", "=", True),
+            "|",
+            ("member_ids", "in", [user.id]),
+            ("lead_ids", "in", [user.id]),
+        ], limit=1)
+        allowed = bool(account_team)
+        for rec in self:
+            rec.can_record_payment = allowed
 
     ROUTING_FIELDS = ("category_id", "subcategory_id", "priority_id")
 
@@ -686,6 +737,74 @@ class SvcTicketConversationLog(models.Model):
     is_internal = fields.Boolean("Internal Note", default=False)
 
 
+class SvcTicketInvoiceRecord(models.Model):
+    _name = "svcticket.invoice.record"
+    _description = "Invoice Decision"
+    _rec_name = "s3_filename"
+    _order = "id desc"
+
+    ticket_id = fields.Many2one(
+        "svcticket.ticket", required=True, ondelete="cascade", index=True)
+    invoice_number = fields.Char(required=True)
+    s3_filename = fields.Char("S3 Filename", required=True)
+    submitted_note = fields.Text("Submission Note")
+    decision = fields.Selection([
+        ("pending", "Pending"),
+        ("accepted", "Accepted"),
+        ("rejected", "Rejected"),
+    ], default="pending", required=True)
+    decision_by = fields.Many2one("res.users", readonly=True)
+    decision_at = fields.Datetime(readonly=True)
+    rejection_reason = fields.Text(readonly=True)
+    can_decide = fields.Boolean(compute="_compute_can_decide")
+
+    @api.depends_context("uid")
+    def _compute_can_decide(self):
+        for record in self:
+            record.can_decide = bool(record.ticket_id.can_vet_invoice)
+
+    def action_accept(self):
+        self.ensure_one()
+        if not self.ticket_id.can_vet_invoice:
+            raise UserError(_("Only the Accounts team holding the ticket can accept invoices."))
+        if self.decision != "pending":
+            raise UserError(_("Only a pending invoice can be accepted."))
+
+        self.sudo().write({
+            "decision": "accepted",
+            "decision_by": self.env.user.id,
+            "decision_at": fields.Datetime.now(),
+            "rejection_reason": False,
+        })
+        self.ticket_id.message_post(body=_(
+            "Invoice %(number)s (%(file)s) accepted by %(user)s."
+        ) % {
+            "number": self.invoice_number,
+            "file": self.s3_filename,
+            "user": self.env.user.name,
+        })
+        return True
+
+    def action_reject(self):
+        self.ensure_one()
+        if not self.ticket_id.can_vet_invoice:
+            raise UserError(_("Only the Accounts team holding the ticket can reject invoices."))
+        if self.decision != "pending":
+            raise UserError(_("Only a pending invoice can be rejected."))
+
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Reject Invoice"),
+            "res_model": "svcticket.invoice.reject.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {
+                "default_ticket_id": self.ticket_id.id,
+                "default_invoice_record_id": self.id,
+            },
+        }
+
+
 class SvcTicketCloudPhoto(models.Model):
     _name = "svcticket.cloud.photo"
     _description = "Photo Archived on S3"
@@ -695,12 +814,13 @@ class SvcTicketCloudPhoto(models.Model):
     kind = fields.Selection([
         ("intake", "Issue"), ("resolution", "Resolution"),
         ("payment", "Payment Proof"), ("invoice", "Tax Invoice"),
-        ("po", "PO Document"),
+        ("po", "Purchase Order"),
     ], required=True, default="intake")
     filename = fields.Char(required=True)
-    object_key = fields.Char("S3 Object Key", index=True)
-    url = fields.Char("S3 URL")
+    url = fields.Char("S3 URL", required=True)
     is_current = fields.Boolean("Current", default=True, index=True)
+
+
 
     def action_download(self):
         self.ensure_one()

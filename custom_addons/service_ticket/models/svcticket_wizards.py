@@ -194,32 +194,49 @@ class SvcTicketPaymentWizard(models.TransientModel):
             approved = wizard.ticket_id.po_ids.filtered(lambda p: p.state == "approved")
             wizard.po_id = approved[:1]
 
-    @api.constrains("amount", "ticket_id")
+    @api.constrains("amount", "deduction_amount", "ticket_id")
     def _check_amount(self):
         for wizard in self:
             ticket = wizard.ticket_id
-            if ticket.amount_total and wizard.amount > ticket.amount_due + 0.005:
+            if wizard.deduction_amount < 0:
+                raise ValidationError(_("Deduction cannot be less than zero."))
+
+            amount_to_settle = wizard.amount + wizard.deduction_amount
+            if (ticket.amount_total
+                    and ticket.currency_id.compare_amounts(
+                        amount_to_settle, ticket.amount_due) > 0):
                 raise ValidationError(_(
-                    "You cannot pay %(paid).2f on %(ticket)s. The approved PO is "
-                    "%(total).2f and only %(due).2f is left to pay.",
-                    paid=wizard.amount, ticket=ticket.name,
-                    total=ticket.amount_total, due=ticket.amount_due))
+                    "Payment %(payment).2f plus deduction %(deduction).2f "
+                    "exceeds the remaining balance %(due).2f on %(ticket)s.",
+                    payment=wizard.amount,
+                    deduction=wizard.deduction_amount,
+                    due=ticket.amount_due,
+                    ticket=ticket.name))
 
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
-        manager = self.env.user.has_group("service_ticket.group_manager")
-        if not manager and not ticket.can_act:
-            raise UserError(_("You do not hold ticket %s.") % ticket.name)
+        if not ticket.can_record_payment:
+            raise UserError(_("Only an Accounts team member or lead can record a payment."))
+        if ticket.amount_due <= 0:
+            raise UserError(_("There is no remaining balance to pay."))
         # 1. the money can never be more than what is still owed
+        # 1. Payment plus deduction cannot exceed what is still owed.
         if self.amount <= 0:
             raise UserError(_("Enter an amount greater than zero."))
-        if ticket.amount_total and self.amount > ticket.amount_due + 0.005:
+        if self.deduction_amount < 0:
+            raise UserError(_("Deduction cannot be less than zero."))
+        amount_to_settle = self.amount + self.deduction_amount
+        if (ticket.amount_total
+                and ticket.currency_id.compare_amounts(
+                    amount_to_settle, ticket.amount_due) > 0):
             raise UserError(_(
-                "You cannot pay %(paid).2f on %(ticket)s. The approved PO is "
-                "%(total).2f and only %(due).2f is left to pay.",
-                paid=self.amount, ticket=ticket.name,
-                total=ticket.amount_total, due=ticket.amount_due))
+                "Payment %(payment).2f plus deduction %(deduction).2f "
+                "exceeds the remaining balance %(due).2f on %(ticket)s.",
+                payment=self.amount,
+                deduction=self.deduction_amount,
+                due=ticket.amount_due,
+                ticket=ticket.name))
         # 2. nothing may be paid while a PO is still waiting for its approval
         waiting = ticket.po_ids.filtered(lambda p: p.state == "pending")
         if waiting:
@@ -247,11 +264,18 @@ class SvcTicketPaymentWizard(models.TransientModel):
         payment._archive_proofs()
         ticket._log_event("payment_recorded", from_lane="payment",
                           note="%s %s" % (self.tender_type, self.reference))
-        # Back to the facility team: finish the job or invoice the balance.
-        row = self.env["svcticket.handoff"]._by_code("payment_done")
-        row._perform(ticket, note="%s %s" % (self.tender_type, self.reference))
+
+        # If Accounts currently holds the ticket, hand it back to Facility.
+        # If another team holds it, recording payment must not take the ticket away.
+        if (ticket.current_team_id
+                and ticket.current_team_id.team_type == "account_team"):
+            row = self.env["svcticket.handoff"]._by_code("payment_done")
+            row._perform(ticket, note="%s %s" % (
+                self.tender_type, self.reference))
+
         ticket._mail_payment_recorded(self.amount, self.reference, self.tender_type)
-        # keep "Added for Payment" available until balance is fully cleared
+        # Clear the "Added for Payment" marker after a partial payment so
+        # Accounts can mark the next payment cycle again.
         if ticket.amount_due > 0:
             ticket.write({"payment_added_at": False, "payment_added_by": False})
         return {"type": "ir.actions.act_window_close"}
@@ -271,9 +295,11 @@ class SvcTicketAddedForPaymentWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
-        manager = self.env.user.has_group("service_ticket.group_manager")
-        if not manager and not ticket.can_act:
-            raise UserError(_("You do not hold ticket %s.") % ticket.name)
+        if ticket.state != "payment_pending" or not ticket.can_vet_invoice:
+            raise UserError(_(
+                "Only the Accounts team holding this ticket can mark it added for payment."))
+        if ticket.amount_due <= 0:
+            raise UserError(_("There is no remaining balance to mark for payment."))
         ticket._own_attachments(self.proof_ids)
         from .s3_storage import upload_attachments
         upload_attachments(self.env, ticket, self.proof_ids, "payment")
@@ -341,29 +367,48 @@ class SvcTicketInvoiceRejectWizard(models.TransientModel):
     _description = "Reject Tax Invoice"
 
     ticket_id = fields.Many2one("svcticket.ticket", required=True, readonly=True)
+    invoice_record_id = fields.Many2one(
+        "svcticket.invoice.record", "Invoice", readonly=True)
     reason = fields.Text(required=True)
 
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
-        ticket.cloud_photo_ids.sudo().filtered(
-            lambda photo: photo.kind == "invoice" and photo.is_current
-        ).write({"is_current": False})
+        invoice = self.invoice_record_id
+
+        if not ticket.can_vet_invoice:
+            raise UserError(_("Only the Accounts team holding this ticket can reject invoices."))
+        if not invoice or invoice.ticket_id != ticket or invoice.decision != "pending":
+            raise UserError(_("Choose a pending invoice belonging to this ticket."))
+
+        invoice.sudo().write({
+            "decision": "rejected",
+            "decision_by": self.env.user.id,
+            "decision_at": fields.Datetime.now(),
+            "rejection_reason": self.reason,
+        })
         ticket.write({
             "invoice_accepted": False,
-            "invoice_attachment_ids": [(5, 0, 0)],
-            "invoice_number": False,
             "invoice_reject_count": ticket.invoice_reject_count + 1,
             "invoice_reject_reason": self.reason,
-            # back with the facility team so they can submit a corrected invoice
             "state": "in_progress",
             "payment_added_at": False,
             "payment_added_by": False,
         })
         ticket.message_post(body=_(
-            "Tax invoice <b>rejected</b> by %s.<br/>Reason: %s") % (
-            self.env.user.name, self.reason))
-        ticket._log_event("invoice", note=_("rejected - %s") % self.reason)
+            "Invoice %(number)s (%(file)s) rejected by %(user)s.<br/>Reason: %(reason)s"
+        ) % {
+                                     "number": invoice.invoice_number,
+                                     "file": invoice.s3_filename,
+                                     "user": self.env.user.name,
+                                     "reason": self.reason,
+                                 })
+        ticket._log_event("invoice", note=_(
+            "rejected %(number)s - %(reason)s"
+        ) % {
+                                              "number": invoice.invoice_number,
+                                              "reason": self.reason,
+                                          })
         row = self.env["svcticket.handoff"]._by_code("invoice_rejected")
         row._perform(ticket, note=self.reason)
         ticket._mail_invoice_rejected(self.reason)
@@ -384,9 +429,17 @@ class SvcTicketInvoiceWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         ticket = self.ticket_id
-        manager = self.env.user.has_group("service_ticket.group_manager")
-        if not manager and not ticket.can_act:
-            raise UserError(_("You do not hold ticket %s.") % ticket.name)
+        open_states = (
+            "new", "acknowledged", "in_progress", "hold_requested",
+            "on_hold", "po_pending", "payment_pending",
+        )
+        if ticket.state not in open_states:
+            raise UserError(_("You can submit an invoice only on an open ticket."))
+        if not ticket.can_submit_invoice:
+            raise UserError(_(
+                "Only the ticket holder or its Home Facility Team can submit an invoice."))
+        if not ticket.amount_total:
+            raise UserError(_("There is no approved PO to invoice against."))
         if not self.attachment_ids:
             raise UserError(_(
                 "Attach the invoice PDF. Without a file the accounts team has "
@@ -397,7 +450,11 @@ class SvcTicketInvoiceWizard(models.TransientModel):
             "invoice_attachment_ids": [(6, 0, self.attachment_ids.ids)],
         })
         from .s3_storage import upload_attachments
-        upload_attachments(self.env, ticket, self.attachment_ids, "invoice")
+        upload_attachments(
+            self.env, ticket, self.attachment_ids, "invoice",
+            invoice_number=self.invoice_number,
+            invoice_note=self.note,
+        )
         ticket._log_event("invoice", note="%s / %s" % (self.invoice_number, self.note or ""))
         ticket.write({"invoice_accepted": False})
         row = ticket.env["svcticket.handoff"]._by_code("submit_invoice")

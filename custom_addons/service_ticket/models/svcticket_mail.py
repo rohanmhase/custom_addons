@@ -92,6 +92,13 @@ class SvcTicketMail(models.Model):
             partners = (partners - found) if drop else (partners | found)
         return partners.filtered(lambda p: p.email)
 
+    def _po_approval_cc(self):
+        self.ensure_one()
+        cc = self._recipients("accounts")
+        cc |= self.hold_requested_by.partner_id
+        cc |= self.team_id.sudo().lead_ids.mapped("partner_id")
+        return cc.filtered(lambda p: p.email)
+
     # --------------------------------------------------------------- content
     def _mail_url(self):
         self.ensure_one()
@@ -138,17 +145,19 @@ class SvcTicketMail(models.Model):
              ("<p style='color:#666;font-size:12px'>%s</p>" % _safe_escape(footer)) if footer else "",
              self._mail_url(), self.name)
 
-    def _send_mail(self, ticket, partners, subject, body, attachment_ids=None):
+    def _send_mail(self, ticket, partners, subject, body, attachment_ids=None, cc_partners=None):
         """Queue the mail; never break the workflow because of it."""
         try:
             return self.env["svcticket.channel"].send_mail(
-                ticket, partners, subject, body, attachment_ids=attachment_ids)
+                ticket, partners, subject, body,
+                attachment_ids=attachment_ids,
+                cc_partners=cc_partners)
         except Exception:                      # noqa: BLE001
             _logger.exception("mail failed: %s", subject)
             return self.env["mail.mail"]
 
     def _notify_mail(self, partners, subject, intro, rows=None, links=None,
-                     attachment_ids=None, note=None):
+                     attachment_ids=None, cc_partners=None, note=None):
         """Mail the partners and drop one short note in the chatter."""
         self.ensure_one()
         try:
@@ -157,7 +166,8 @@ class SvcTicketMail(models.Model):
             _logger.exception("mail html build failed: %s", subject)
             body = "<div>%s</div>" % _safe_escape(intro)
         self._send_mail(self, partners, subject, body,
-                        attachment_ids=attachment_ids)
+                        attachment_ids=attachment_ids,
+                        cc_partners=cc_partners)
         if note:
             self.sudo().message_post(body=note, subtype_xmlid="mail.mt_note",
                                      message_type="comment")
@@ -268,12 +278,16 @@ class SvcTicketMail(models.Model):
         return self._send_mail(
             self, approver.partner_id,
             _("Approval required: PO %s for %s") % (po.name, self.name),
-            body, attachment_ids=attachment_ids)
+            body,
+            attachment_ids=attachment_ids,
+            cc_partners=self._po_approval_cc())
 
     # 13 / 14 / 15 / 16. PO decided
     def _mail_po_decided(self, po, decided_by, approved, remarks=None, on_call=False):
         self.ensure_one()
-        audience = self._po_members_only() | self.hold_requested_by.partner_id | self._recipients("accounts")
+        audience = self._po_members_only()
+        cc_partners = self._po_approval_cc()
+
         if approved:
             intro = _("PO <b>%s</b> was approved. The ticket moved to the accounts "
                       "team for payment.") % po.name
@@ -296,7 +310,9 @@ class SvcTicketMail(models.Model):
                          _("%s, on behalf of the director") % self.env.user.name))
         if remarks:
             rows.append((_("Remarks"), remarks))
-        return self._notify_mail(audience, subject, intro, rows)
+        return self._notify_mail(
+            audience, subject, intro, rows,
+            cc_partners=cc_partners)
 
     # 16. a ticket just landed on the accounts desk
     def _mail_to_pay(self, po=None):
@@ -373,20 +389,25 @@ class SvcTicketMail(models.Model):
              (_("Balance left"), self.amount_due)])
 
     # 23 / 24. reporter documents
-    def _mail_docs_requested(self):
+    def _mail_docs_requested(self, request_note=None):
         self.ensure_one()
+        rows = [
+            (_("Ticket"), self.name),
+            (_("Documents or information requested"),
+             request_note or _("Please contact the team for details.")),
+            (_("Please answer by"), self._ist(self.sla_deadline)),
+        ]
         return self._notify_mail(
             self._recipients("reporter"),
             _("We need more from you: %s") % self.name,
-            _("The team asked for documents or information before they can continue."),
-            [(_("Ticket"), self.name),
-             (_("Please answer by"), self._ist(self.sla_deadline))])
+            _("The team needs the following documents or information before it can continue."),
+            rows)
 
     def _mail_docs_submitted(self):
         self.ensure_one()
-        team = self.current_team_id or self.team_id
+        requester = self.docs_requested_by_id.partner_id
         return self._notify_mail(
-            self._team_people(team),
+            requester.filtered(lambda partner: partner.email),
             _("Reporter answered - %s") % self.name,
             _("The reporter uploaded what was asked for."),
             [(_("Ticket"), self.name),

@@ -81,6 +81,7 @@ class SvcTicketHandoff(models.Model):
         ("po", "PO Team"),
         ("approver", "Approver"),
         ("payment", "Accounts Team"),
+        ("reporter", "Reporter"),
     ], default="facility", required=True, string="SLA Lane",
         help="Which SLA clock opens. It is only a label - the stages and "
              "limits still come from the ticket's priority.")
@@ -284,96 +285,66 @@ class SvcTicketHandoff(models.Model):
         if self.ask_note and not (note or "").strip():
             raise UserError(_("%s needs a %s.") % (self.name, (self.note_label or "note").lower()))
 
-        # 1. same holder, same lane -> just start or stop the existing clock.
-        #    Opening a second clock for "Added for Payment" used to leave two
-        #    payment lines on the ticket and reset the time already spent.
-        # 1. a clock belongs to its LANE. Moving a ticket inside the same lane
-        #    (facility -> its lead, lead -> back to the team, team -> reporter)
-        #    only starts or stops that clock - it never restarts it, so nobody
-        #    gains time by asking for a hold, and nobody loses the time already
-        #    spent. A new clock starts only when the ticket changes lane
-        #    (facility -> PO -> accounts -> facility).
+        # Save the user who requested the documents; this is the recipient
+        # of the later "Documents Submitted" email.
+        if self.code == "request_docs":
+            ticket.sudo().write({
+                "docs_requested_by_id": self.env.user.id,
+            })
+
+        # Save the outgoing holder's active clock. Never close it just because
+        # the ticket is handed off.
         open_lines = ticket._open_lines()
-        existing = open_lines.filtered(
-            lambda line: line.lane == self.lane
-                         and line.clock_team_id == ticket.current_team_id
-        )[:1]
-        if existing:
-            limit = self._seconds(ticket)
-            if limit and existing.clock_team_id != ticket.team_id:
-                # a time_limit on this routing rule restarts the clock with
-                # the new limit - same lane, fresh deadline
-                existing.action_close("time_limit_reset")
-                self.env["svcticket.sla.line"].sudo().open_for(
-                    ticket, self.lane, stage=ticket._fix_stage(), seconds=limit)
-            elif self.clock_policy == "pause" and existing.state == "running":
-                existing.action_pause(_("Waiting on %s") %
-                                      (ticket.waiting_on or _("the owner")))
-            elif self.clock_policy == "run" and existing.state == "paused":
-                existing.action_resume(_("%s resumed") % self.name)
-            self._move_holder(ticket, team, user, approver_recs)
-            if self.sets_state:
-                ticket.sudo().write({"state": self.sets_state})
-            self._settle_po(ticket)
-            ticket.sudo().message_post(body=_(
-                "<b>%s</b> went to <b>%s</b> (%s clock).") % (
-                ticket.name, ticket.waiting_on or _("next step"),
-                _("running") if existing.state == "running" else _("paused")))
-            ticket._log_event("handoff", to_lane=self.lane,
-                              note="%s%s" % (self.name,
-                                             (" - " + note) if note else ""))
-            return True
+        outgoing = open_lines.filtered(
+            lambda line: line.state in ("running", "breached"))
+        outgoing.action_pause(
+            _("Handoff by %s; holder's remaining time saved") % self.name)
 
-        # 2. the ticket changes lane -> close the old clock
-        # Preserve the Home Team's Fix budget; close other teams' task clocks.
-        fix_stage = ticket._fix_stage()
-        for line in open_lines:
-            if (line.clock_team_id == ticket.team_id
-                    and line.stage_id == fix_stage):
-                if line.state in ("running", "breached"):
-                    line.action_pause(_("Home Team Fix time preserved during handoff"))
-            else:
-                line.action_close("handoff")
-
-        # Everything below writes the ticket *after* it has changed hands, so the
-        # acting user is often not allowed to write it any more (record rules).
-        # Permission was already checked in action_run -> mechanical writes run
-        # as sudo and keep the real user as the author of the chatter messages.
+        # The holder changes after the outgoing clock is safely paused.
         ticket = ticket.sudo()
-
-        # 3. move the holder (assignees are never touched)
         self._move_holder(ticket, team, user, approver_recs)
         if self.sets_state:
-            ticket.sudo().write({"state": self.sets_state})
-        # new lane = new SLA context, reset escalation counter
+            ticket.write({"state": self.sets_state})
         ticket.write({"escalation_level": 0})
 
-        # 4. Resume the Home Team's saved Fix budget, or start a fresh task clock
-        # for a different team.
-        fix_stage = ticket._fix_stage()
-        if ticket.current_team_id == ticket.team_id:
-            home_clock = ticket.sla_line_ids.filtered(
-                lambda line: line.clock_team_id == ticket.team_id
-                             and line.stage_id == fix_stage
-                             and line.state == "paused"
-                             and not line.is_vetting
-            ).sorted("sequence")[-1:]
+        # Pause: stop here; do not create a clock for the destination.
+        # Run: resume that holder's saved Fix clock, or start a new one.
+        if self.clock_policy == "run":
+            fix_stage = ticket._fix_stage()
+            holder_team = ticket.current_team_id
+            paused_clocks = ticket._open_lines().filtered(
+                lambda line:
+                line.state == "paused"
+                and line.stage_id == fix_stage
+                and not line.is_vetting
+            )
 
-            if home_clock:
-                line = home_clock
-                if self.clock_policy == "run":
-                    line.action_resume(_("Home Team resumed remaining Fix time"))
+            if holder_team:
+                target_clock = paused_clocks.filtered(
+                    lambda line:
+                    line.clock_team_id == holder_team
+                    and line.lane == self.lane
+                ).sorted("sequence")[-1:]
             else:
-                line = self.env["svcticket.sla.line"].sudo().open_for(
-                    ticket, self.lane, stage=fix_stage,
+                # Non-team holders are identified by their configured lane.
+                target_clock = paused_clocks.filtered(
+                    lambda line:
+                    not line.clock_team_id and line.lane == self.lane
+                ).sorted("sequence")[-1:]
+
+            if target_clock:
+                target_clock.action_resume(
+                    _("Resumed saved time for %s") %
+                    (ticket.waiting_on or self.name))
+            else:
+                new_clock = self.env["svcticket.sla.line"].sudo().open_for(
+                    ticket,
+                    self.lane,
+                    stage=fix_stage,
                     seconds=self._seconds(ticket),
-                    start_paused=self.clock_policy == "pause")
-        else:
-            line = self.env["svcticket.sla.line"].sudo().open_for(
-                ticket, self.lane, stage=fix_stage,
-                seconds=self._seconds(ticket))
-            if self.clock_policy == "pause":
-                line.action_pause(_("Paused by routing rule"))
+                )
+                if new_clock:
+                    ticket.write({"escalation_level": 0})
 
         # 5. settle any PO that was waiting for a decision
         self._settle_po(ticket)
@@ -481,12 +452,12 @@ class SvcTicketHandoff(models.Model):
         self._mail_after_run(ticket)
         return True
 
-    def _mail_after_run(self, ticket):
+    def _mail_after_run(self, ticket, note=None):
         """Rows that ask the reporter for something mail them automatically."""
-        if self.code in ("request_docs", "docs_submitted"):
-            code = self.code
-            return (ticket._mail_docs_requested() if code == "request_docs"
-                    else ticket._mail_docs_submitted())
+        if self.code == "request_docs":
+            return ticket._mail_docs_requested(note)
+        if self.code == "docs_submitted":
+            return ticket._mail_docs_submitted()
         return False
 
 
@@ -529,4 +500,5 @@ class SvcTicketHandoffWizard(models.TransientModel):
         if self.handoff_id.ask_note and not (self.note or "").strip():
             raise UserError(_("Please write a %s.") % (self.note_label or "note").lower())
         self.handoff_id._perform(self.ticket_id, note=self.note, approvers=approvers)
+        self.handoff_id._mail_after_run(self.ticket_id, note=self.note)
         return {"type": "ir.actions.act_window_close"}

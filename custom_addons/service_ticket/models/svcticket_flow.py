@@ -77,11 +77,20 @@ class SvcTicketFlow(models.Model):
             "ticket_id": self.id, "author_id": self.env.user.id,
             "message": body, "is_internal": False,
         })
-        recipients = self.reporter_id.partner_id | self.assignee_ids.mapped("partner_id")
-        self.message_post(
-            body=body, subject=_("Update on %s - %s") % (self.name, self.location_id.name),
-            partner_ids=(recipients - self.env.user.partner_id).ids,
-            subtype_xmlid="mail.mt_comment", message_type="comment")
+        recipients = (
+                self.reporter_id.partner_id
+                | self.assignee_ids.mapped("partner_id")
+        ).filtered(lambda partner: partner.email)
+        recipients -= self.env.user.partner_id
+        subject = _("Update on %s - %s") % (self.name, self.location_id.name)
+
+        self.sudo().with_context(mail_notify_force_send=True).message_post(
+            body=body,
+            subject=subject,
+            partner_ids=recipients.ids,
+            subtype_xmlid="mail.mt_comment",
+            message_type="comment",
+        )
         self.draft_message = False
         return True
 
@@ -166,6 +175,73 @@ class SvcTicketFlow(models.Model):
         self.ensure_one()
         return self._wizard("svcticket.po.wizard", _("Send PO for Approval"),
                             {"ticket_id": self.id})
+    def action_send_approved_pos_to_accounts(self):
+        """PO Team explicitly finishes the PO batch and sends approved POs
+        to Accounts.
+        """
+        self.ensure_one()
+
+        if self.state != "po_pending":
+            raise UserError(_("This ticket is not in the PO stage."))
+        if (self.current_owner_type != "team"
+                or not self.current_team_id
+                or self.current_team_id.team_type != "po_team"
+                or not self.can_act):
+            raise UserError(_("Only the PO Team holding this ticket can send it to Accounts."))
+
+        unfinished = self.po_ids.filtered(
+            lambda po: po.state in ("draft", "pending"))
+        if unfinished:
+            raise UserError(_(
+                "Some POs are still drafts or awaiting approval. Finish those decisions "
+                "before sending the approved POs to Accounts."))
+
+        approved = self.po_ids.filtered(lambda po: po.state == "approved")
+        if not approved:
+            raise UserError(_("There are no approved POs to send to Accounts."))
+
+        team = self.env["svcticket.team"].search(
+            [("team_type", "=", "account_team"), ("active", "=", True)], limit=1)
+        if not team:
+            raise UserError(_(
+                "No active accounts team is configured. Configuration > Teams."))
+
+        # Preserve Bug 6: pause—not reset—the dynamically assigned Home Team's
+        # Fix budget, and close the other team's open task clocks.
+        fix_stage = self._fix_stage()
+        for line in self._open_lines():
+            if (line.clock_team_id == self.team_id
+                    and line.stage_id == fix_stage):
+                if line.state in ("running", "breached"):
+                    line.action_pause(_("Home Team Fix time preserved during PO approval"))
+            else:
+                line.action_close("handoff")
+
+        self.sudo().write({
+            "current_owner_type": "team",
+            "current_approver_ids": [(5, 0, 0)],
+            "current_team_id": team.id,
+            "current_user_id": False,
+        })
+
+        # A batch uses the standard Director Approved -> Accounts routing
+        # rule for its Accounts Fix budget.
+        account_rule = self.env["svcticket.handoff"]._by_code("director_approve")
+        self.env["svcticket.sla.line"].sudo().open_for(
+            self, "payment", stage=fix_stage,
+            seconds=account_rule._seconds(self))
+
+        self._set_state("payment_pending", note=_("Approved PO batch sent to Accounts"))
+        self._log_event(
+            "handoff", from_lane="approver", to_lane="payment",
+            note=_("Approved POs sent to Accounts: %s") %
+                 ", ".join(approved.mapped("name")))
+        self.message_post(body=_("The PO Team sent approved POs to Accounts."))
+
+        for po in approved:
+            self._mail_to_pay(po)
+
+        return True
 
     def action_submit_intake(self):
         """Save (already done by the client) and jump to My Tickets."""
@@ -213,13 +289,8 @@ class SvcTicketFlow(models.Model):
 
     def _can_vet_hold(self):
         self.ensure_one()
-        if self.env.user.has_group("service_ticket.group_manager"):
-            return True
         team = self.current_team_id or self.team_id
-        if team and self.env.user in team.lead_ids:
-            return True
-        return bool(self.current_owner_type == "lead"
-                    and self.current_user_id == self.env.user)
+        return bool(team and self.env.user in team.lead_ids)
 
     def action_approve_hold(self):
         self.ensure_one()
@@ -275,13 +346,11 @@ class SvcTicketFlow(models.Model):
         actual amount is recorded through "Record Payment".
         """
         self.ensure_one()
-        if self.state != "payment_pending":
-            raise UserError(_("This ticket is not with the accounts team."))
-        if not (self.can_vet_invoice
-                or self.env.user.has_group("service_ticket.group_manager")):
+        if self.state != "payment_pending" or not self.can_vet_invoice:
             raise UserError(_(
-                "Only the accounts team holding %s can mark it added for payment.")
-                % self.name)
+                "Only the Accounts team holding this ticket can mark it added for payment."))
+        if self.amount_due <= 0:
+            raise UserError(_("There is no remaining balance to mark for payment."))
         return {
             "name": _("Added for Payment"),
             "type": "ir.actions.act_window",
@@ -293,58 +362,55 @@ class SvcTicketFlow(models.Model):
 
     def action_record_payment(self):
         self.ensure_one()
-        return self._wizard("svcticket.payment.wizard", _("Record Payment"), {"ticket_id": self.id})
+        if not self.can_record_payment:
+            raise UserError(_("Only an Accounts team member or lead can record a payment."))
+        if self.amount_due <= 0:
+            raise UserError(_("There is no remaining balance to pay."))
+        return self._wizard(
+            "svcticket.payment.wizard",
+            _("Record Payment"),
+            {"ticket_id": self.id},
+        )
 
     def action_submit_invoice(self):
         self.ensure_one()
-        if self.state not in ("in_progress",):
-            raise UserError(_("Submit a tax invoice from an in-progress ticket."))
+        open_states = (
+            "new", "acknowledged", "in_progress", "hold_requested",
+            "on_hold", "po_pending", "payment_pending",
+        )
+        if self.state not in open_states:
+            raise UserError(_("You can submit an invoice only on an open ticket."))
+        if not self.can_submit_invoice:
+            raise UserError(_(
+                "Only the ticket holder or its Home Facility Team can submit an invoice."))
         if not self.amount_total:
             raise UserError(_("There is no approved PO to invoice against."))
-        return self._wizard("svcticket.invoice.wizard", _("Submit Tax Invoice"),
-                            {"ticket_id": self.id})
+        return self._wizard(
+            "svcticket.invoice.wizard",
+            _("Submit Tax Invoice"),
+            {"ticket_id": self.id},
+        )
 
     # ============================================================ closing
-    def action_accept_invoice(self):
-        for ticket in self:
-            if not (ticket.can_vet_invoice
-                    or self.env.user.has_group("service_ticket.group_manager")):
-                raise UserError(_(
-                    "Only the accounts team holding %s can accept its tax invoice.")
-                    % ticket.name)
-            if not ticket.has_invoice_document:
-                raise UserError(_("There is no invoice attached to accept."))
-            ticket.write({
-                "invoice_accepted": True,
-                "invoice_accepted_at": fields.Datetime.now(),
-                "invoice_accepted_by": self.env.user.id,
-                "invoice_reject_reason": False,
-            })
-            ticket.message_post(body=_("Tax invoice %s accepted by %s.") % (
-                ticket.invoice_number or "", self.env.user.name))
-            ticket._log_event("invoice", note=_("accepted"))
-            ticket._mail_invoice_accepted(ticket.invoice_number)
-            # the ticket stays with the accounts team only while there is
-            # still something to pay. if the balance is already zero (paid in
-            # full or waived off) there is nothing left for accounts to do -
-            # return it to the facility team so it can be resolved / closed.
-            if ticket.amount_due <= 0:
-                facility = ticket.team_id or self.env["svcticket.team"].search(
-                    [("team_type", "=", "facility"), ("active", "=", True)],
-                    limit=1)
-                if not facility:
-                    raise UserError(_(
-                        "No active facility team is configured. "
-                        "Configuration > Teams."))
-                ticket.write({"current_team_id": facility.id,
-                              "payment_added_at": False,
-                              "payment_added_by": False})
-                ticket._open_clock("facility",
-                                   note=_("Invoice accepted - fully paid"))
-                ticket._set_state("in_progress",
-                                  note=_("Invoice accepted - fully paid"))
-            # else: remains with the accounts team (payment_pending) so they
-            # can run Added for Payment -> Record Payment until the balance is 0.
+    def action_mark_all_invoices_accepted(self):
+        self.ensure_one()
+        if not self.can_vet_invoice:
+            raise UserError(_(
+                "Only the Accounts team holding this ticket can confirm all invoices are accepted."))
+        if not self.invoice_record_ids:
+            raise UserError(_("There are no submitted invoice records to confirm."))
+
+        self.write({
+            "invoice_accepted": True,
+            "invoice_accepted_at": fields.Datetime.now(),
+            "invoice_accepted_by": self.env.user.id,
+            "invoice_reject_reason": False,
+        })
+        self.message_post(body=_(
+            "Accounts confirmed that all invoices have been accepted. Confirmed by %s."
+        ) % self.env.user.name)
+        self._log_event("invoice", note=_("all invoices accepted"))
+        self._mail_invoice_accepted(self.invoice_number or "")
         return True
 
     def action_reject_invoice(self):

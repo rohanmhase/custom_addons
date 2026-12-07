@@ -66,7 +66,8 @@ def build_key(cfg, ticket_name, kind, sequence, filename):
     return "%s/%s" % (folder, name)
 
 
-def upload_attachments(env, ticket, attachments, kind):
+def upload_attachments(env, ticket, attachments, kind,
+                       invoice_number=None, invoice_note=None):
     """Move the given attachments to S3. Returns (uploaded, failed).
 
     Safe to call with archiving off - it just returns (0, 0).
@@ -96,12 +97,17 @@ def upload_attachments(env, ticket, attachments, kind):
             failed += 1
             continue
         CloudPhoto.create({
-            "object_key": key,
-            "ticket_id": ticket.id, "kind": kind,
-            "filename": key.rsplit("/", 1)[-1],
+            "ticket_id": ticket.id, "kind": kind, "filename": key.rsplit("/", 1)[-1],
             "url": "https://%s.s3.%s.amazonaws.com/%s?response-content-disposition=attachment" % (cfg["bucket"],
                                                                                                   cfg["region"], key),
         })
+        if kind == "invoice":
+            env["svcticket.invoice.record"].sudo().create({
+                "ticket_id": ticket.id,
+                "invoice_number": invoice_number or ticket.invoice_number,
+                "s3_filename": key.rsplit("/", 1)[-1],
+                "submitted_note": invoice_note or False,
+            })
         att.unlink()
         uploaded += 1
 
