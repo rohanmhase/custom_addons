@@ -81,6 +81,27 @@ class SvcTicketPo(models.Model):
                 vals["name"] = self.env["ir.sequence"].next_by_code("svcticket.po") or "/"
         return super().create(vals_list)
 
+    def _sync_ticket_approval_holder(self):
+        """Show all pending PO approvers; return the ticket to PO Team
+        when no PO is awaiting a decision.
+        """
+        self.ensure_one()
+        ticket = self.ticket_id.sudo()
+        pending = ticket.po_ids.filtered(lambda po: po.state == "pending")
+
+        if pending:
+            ticket.write({
+                "current_owner_type": "approver",
+                "current_approver_ids": [(6, 0, pending.mapped("approver_ids").ids)],
+                "current_user_id": False,
+            })
+        else:
+            ticket.write({
+                "current_owner_type": "team",
+                "current_approver_ids": [(5, 0, 0)],
+                "current_user_id": False,
+            })
+
     # ------------------------------------------------------------- actions
     def action_send_for_approval(self):
         self.ensure_one()
@@ -90,17 +111,13 @@ class SvcTicketPo(models.Model):
             raise UserError(_("Select at least one approver."))
         if not self.amount:
             raise UserError(_("Enter the PO amount."))
-        waiting = self.ticket_id.po_ids.filtered(lambda p: p.state == "pending")
-        if waiting:
-            raise UserError(_(
-                "PO %s is already awaiting approval. Approve or reject it "
-                "before sending another.") % ", ".join(waiting.mapped("name")))
 
         self.state = "pending"
         ticket = self.ticket_id
         row = self.env["svcticket.handoff"]._by_code("send_to_approver")
         row._perform(ticket, approvers=self.approver_ids,
                      note=_("PO %s sent for approval") % self.name)
+        self._sync_ticket_approval_holder()
         ticket._log_event("po_raised", to_lane="approver", note=self.name)
 
         for approver in self.approver_ids:
@@ -170,27 +187,11 @@ class SvcTicketPo(models.Model):
         self.sudo().write({"state": "approved", "decided_by": user.id,
                            "decided_at": fields.Datetime.now()})
 
-        # Move ticket to accounts team for payment directly.
-        # Do NOT call row._perform() here - that triggers _settle_po which would
-        # approve a *second* pending PO and double the amount_total.
-        team = self.env["svcticket.team"].search(
-            [("team_type", "=", "account_team"), ("active", "=", True)], limit=1)
-        if not team:
-            raise UserError(_(
-                "No active accounts team is configured. Configuration > Teams."))
-        ticket.write({
-            "current_owner_type": "team",
-            "current_approver_ids": [(5, 0, 0)],
-            "current_team_id": team.id,
-            "current_user_id": False,
-        })
-        for line in ticket._open_lines():
-            line.action_close("handoff")
-        ticket.env["svcticket.sla.line"].sudo().open_for(ticket, "payment")
-        ticket._set_state("payment_pending", note=_("PO %s approved - sent to accounts") % self.name)
+        # This decision applies only to this PO. The PO Team sends the
+        # approved batch to Accounts using the separate PO-tab button.
+        self._sync_ticket_approval_holder()
         ticket._log_event("po_approved", note=self.name, user_id=user.id)
         ticket._mail_po_decided(self, user, approved=True, on_call=on_call)
-        ticket._mail_to_pay(self)
         return True
 
     def action_approve_on_call(self):
@@ -223,19 +224,9 @@ class SvcTicketPo(models.Model):
         self.sudo().write({"state": "rejected", "remarks": remarks, "decided_by": user.id,
                            "decided_at": fields.Datetime.now()})
 
-        ticket = self.ticket_id.sudo()   # same reason
+        ticket = self.ticket_id.sudo()
+        self._sync_ticket_approval_holder()
         ticket._log_event("po_rejected", note=remarks, user_id=user.id)
-        # A rejected PO is not a dead ticket: it goes back to the facility team
-        # so they can rework it, raise a new PO, or close it.
-        row = self.env["svcticket.handoff"]._by_code("po_send_back")
-        if row:
-            row._perform(ticket, note=_("PO %s rejected: %s") % (self.name, remarks))
-        else:
-            ticket.write({"current_team_id": ticket._team_for_lane("facility"),
-                          "current_owner_type": "team"})
-            ticket._open_clock("facility", note=_("PO rejected"))
-        if ticket.state == "po_pending":
-            ticket._set_state("in_progress", note=_("PO %s rejected - back to work") % self.name)
         ticket._mail_po_decided(self, user, approved=False, remarks=remarks)
         return True
 

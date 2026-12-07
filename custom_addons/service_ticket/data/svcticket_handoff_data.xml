@@ -38,7 +38,7 @@
             <field name="clock_policy">run</field>
             <field name="sets_state">po_pending</field>
             <field name="is_default" eval="True"/>
-                    <field name="show_in_next_step" eval="False"/>
+            <field name="show_in_next_step" eval="False"/>
         </record>
 
         <!-- Lead says yes, plain hold -->
@@ -52,7 +52,7 @@
             <field name="clock_policy">pause</field>
             <field name="sets_state">on_hold</field>
             <field name="is_default" eval="True"/>
-                    <field name="show_in_next_step" eval="False"/>
+            <field name="show_in_next_step" eval="False"/>
         </record>
 
         <!-- Lead says no -->
@@ -66,7 +66,7 @@
             <field name="clock_policy">run</field>
             <field name="sets_state">in_progress</field>
             <field name="is_default" eval="True"/>
-                    <field name="show_in_next_step" eval="False"/>
+            <field name="show_in_next_step" eval="False"/>
         </record>
 
         <!-- Director decision. The PO tab button does this; kept for manual use. -->
@@ -229,10 +229,12 @@
             <field name="sequence">90</field>
             <field name="from_owner_type">any</field>
             <field name="to_owner_type">reporter</field>
-            <field name="lane">facility</field>
+            <field name="lane">reporter</field>
             <field name="clock_policy">run</field>
             <field name="time_limit">2</field>
             <field name="time_unit">days</field>
+            <field name="ask_note" eval="True"/>
+            <field name="note_label">Which documents or information are required?</field>
             <field name="is_default" eval="True"/>
         </record>
 

@@ -14,7 +14,27 @@
                 ('current_approver_ids.user_id', '=', user.id),
                 ('current_team_id.member_ids', 'in', [user.id]),
                 ('current_team_id.lead_ids', 'in', [user.id])]</field>
+                        <field name="groups" eval="[(4, ref('group_user'))]"/>
+        </record>
+
+        <!-- Home Facility Team can access its own open ticket to submit invoices. -->
+        <record id="rule_ticket_home_facility_open_invoice" model="ir.rule">
+            <field name="name">Ticket: Home Facility Team on open tickets</field>
+            <field name="model_id" ref="model_svcticket_ticket"/>
+            <field name="domain_force">['&amp;',
+                ('state', 'in', ['new', 'acknowledged', 'in_progress',
+                                 'hold_requested', 'on_hold', 'po_pending',
+                                 'payment_pending']),
+                '&amp;',
+                ('team_id.team_type', '=', 'facility'),
+                '|',
+                ('team_id.member_ids', 'in', [user.id]),
+                ('team_id.lead_ids', 'in', [user.id])]</field>
             <field name="groups" eval="[(4, ref('group_user'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
         </record>
 
         <!-- Moderator: every ticket (they work the whole flow across teams) -->

@@ -33,7 +33,7 @@ class SvcTicketSettings(models.TransientModel):
     def _defaults(self):
         get = self.env["ir.config_parameter"].sudo().get_param
         return {
-            "s3_enabled": get("svcticket.s3_enabled", "1") in ("1", "True", "true"),
+            "s3_enabled": get("svcticket.s3_enabled", "0") in ("1", "True", "true"),
             "s3_bucket": get("aws_s3_bucket_name", False),
             "s3_region": get("aws_s3_region_name", "ap-south-1"),
             "s3_key": get("aws_access_key_id", False),
@@ -57,7 +57,7 @@ class SvcTicketSettings(models.TransientModel):
             "name": _("Administration"),
             "res_model": "svcticket.settings",
             "view_mode": "form",
-            "target": "current",
+            "target": "new",
             "res_id": self.create({}).id,
         }
 

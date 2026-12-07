@@ -6,6 +6,11 @@
         <field name="model">svcticket.settings</field>
         <field name="arch" type="xml">
             <form string="Administration">
+                <header>
+                    <button name="action_test_s3" type="object"
+                            string="Test S3 connection" class="btn-secondary"
+                            invisible="not s3_enabled"/>
+                </header>
                 <sheet>
                     <div class="oe_title">
                         <h1>Administration</h1>
@@ -27,9 +32,13 @@
                     </group>
 
                     <div class="alert alert-light border" role="alert" invisible="not s3_enabled">
-                        Files are stored as <code>prefix/TICKET/TICKET_kind_n.ext</code><br/>
-                        e.g. <code>service-tickets/TKT-2026-00001/TKT-2026-00001_intake_1.jpg</code>
-                        <br/><br/>
+                        Files are stored as
+                        <code>prefix/TICKET/TICKET_kind_n.ext</code>
+                        <br/>
+                        e.g.
+                        <code>service-tickets/TKT-2026-00001/TKT-2026-00001_intake_1.jpg</code>
+                        <br/>
+                        <br/>
                         Requires <code>boto3</code> on the Odoo server:
                         <code>pip install boto3</code>
                     </div>

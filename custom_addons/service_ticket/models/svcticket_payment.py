@@ -30,20 +30,30 @@ class SvcTicketPayment(models.Model):
         ("recorded", "Recorded"), ("verified", "Verified"),
     ], default="recorded", required=True, index=True)
 
-    @api.constrains("amount", "ticket_id", "paid_at")
+    @api.constrains("amount", "deduction_amount", "ticket_id", "paid_at", "state")
     def _check_amount(self):
         for payment in self:
             ticket = payment.ticket_id
             if payment.amount <= 0:
                 raise ValidationError(_("A payment must be more than zero."))
-            # the approved PO is the ceiling: never let a payment overshoot it
-            due = ticket.amount_due + payment.amount
-            if ticket.amount_total and payment.amount > due + 0.005:
-                raise ValidationError(_(
-                    "You cannot pay %(paid).2f on %(ticket)s. The approved PO is "
-                    "%(total).2f and the balance left is %(due).2f.",
-                    paid=payment.amount, ticket=ticket.name,
-                    total=ticket.amount_total, due=due))
+            if payment.deduction_amount < 0:
+                raise ValidationError(_("Deduction cannot be less than zero."))
+
+            if ticket.amount_total:
+                settled_total = sum(
+                    p.amount + p.deduction_amount
+                    for p in ticket.payment_ids
+                    if p.state in ("recorded", "verified")
+                ) + ticket.amount_waived
+
+                if ticket.currency_id.compare_amounts(
+                        settled_total, ticket.amount_total) > 0:
+                    raise ValidationError(_(
+                        "Recorded payments and deductions total %(settled).2f, "
+                        "which exceeds the approved PO total %(total).2f on %(ticket)s.",
+                        settled=settled_total,
+                        total=ticket.amount_total,
+                        ticket=ticket.name))
 
     def _auto_init(self):
         """Upgrades: `paid_at` changed from a timestamp to a plain date."""

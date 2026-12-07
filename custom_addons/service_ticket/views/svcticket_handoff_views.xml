@@ -27,11 +27,14 @@
                             invisible="active"/>
                     <div class="oe_title">
                         <label for="name" string="Button the user sees"/>
-                        <h1><field name="name" placeholder="Request Documents from Reporter"/></h1>
+                        <h1>
+                            <field name="name" placeholder="Request Documents from Reporter"/>
+                        </h1>
                     </div>
                     <div class="alert alert-info" role="alert">
                         <field name="summary" readonly="1" nolabel="1" class="fw-bold"/>
-                        <div>Read it as: <b>who sees the button</b> -> <b>who gets the ticket</b>.</div>
+                        <div>Read it as: <b>who sees the button</b> -> <b>who gets the ticket</b>.
+                        </div>
                     </div>
                     <group>
                         <group string="1. Button appears when the ticket is held by">
@@ -66,6 +69,9 @@
                             <field name="ask_note"/>
                             <field name="note_label" invisible="not ask_note"/>
                             <field name="lane"/>
+                            <field name="show_in_next_step"
+                                   string="Show in ticket's Next Step"
+                                   help="Untick if this action already has a dedicated ticket button. The routing rule remains available for its workflow and clock configuration."/>
                             <field name="sequence"/>
                         </group>
                     </group>
@@ -89,7 +95,8 @@
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No routing rules yet.</p>
             <p>One row = one hop. When the ticket is with X and someone clicks Y,
-               give it to Z and run or pause the clock.</p>
+                give it to Z and run or pause the clock.
+            </p>
         </field>
     </record>
 

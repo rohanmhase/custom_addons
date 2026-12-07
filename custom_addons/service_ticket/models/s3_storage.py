@@ -40,16 +40,16 @@ def _safe(text):
 
 def get_config(env):
     """Return the S3 config dict, or None when archiving is off/incomplete."""
-    if _param(env, "svcticket.s3_enabled", "0") not in ("1", "True", "true"):
+    if _param(env, "svcticket.s3_enabled", "1") not in ("1", "True", "true"):
         return None
-    key = _param(env, "svcticket.s3_key")
-    secret = _param(env, "svcticket.s3_secret")
-    bucket = _param(env, "svcticket.s3_bucket")
+    key = _param(env, "aws_access_key_id")
+    secret = _param(env, "aws_secret_access_key")
+    bucket = _param(env, "aws_s3_bucket_name")
     if not (key and secret and bucket):
         return None
     return {
         "key": key, "secret": secret, "bucket": bucket,
-        "region": _param(env, "svcticket.s3_region", "ap-south-1"),
+        "region": _param(env, "aws_s3_region_name", "ap-south-1"),
         "prefix": (_param(env, "svcticket.s3_prefix", "service-tickets") or "").strip("/"),
     }
 
@@ -66,13 +66,16 @@ def build_key(cfg, ticket_name, kind, sequence, filename):
     return "%s/%s" % (folder, name)
 
 
-def upload_attachments(env, ticket, attachments, kind):
+def upload_attachments(env, ticket, attachments, kind,
+                       invoice_number=None, invoice_note=None):
     """Move the given attachments to S3. Returns (uploaded, failed).
 
     Safe to call with archiving off - it just returns (0, 0).
     """
     cfg = get_config(env)
     if not cfg or boto3 is None or not attachments:
+        _logger.warning("S3 archive skipped for %s: config=%s boto3=%s attachments=%s",
+                        ticket.name if ticket else "-", bool(cfg), bool(boto3), len(attachments or []))
         return 0, 0
 
     CloudPhoto = env["svcticket.cloud.photo"].sudo()
@@ -94,9 +97,17 @@ def upload_attachments(env, ticket, attachments, kind):
             failed += 1
             continue
         CloudPhoto.create({
-            "ticket_id": ticket.id, "kind": kind, "filename": att.name or key,
-            "url": "https://%s.s3.%s.amazonaws.com/%s?response-content-disposition=attachment" % (cfg["bucket"], cfg["region"], key),
+            "ticket_id": ticket.id, "kind": kind, "filename": key.rsplit("/", 1)[-1],
+            "url": "https://%s.s3.%s.amazonaws.com/%s?response-content-disposition=attachment" % (cfg["bucket"],
+                                                                                                  cfg["region"], key),
         })
+        if kind == "invoice":
+            env["svcticket.invoice.record"].sudo().create({
+                "ticket_id": ticket.id,
+                "invoice_number": invoice_number or ticket.invoice_number,
+                "s3_filename": key.rsplit("/", 1)[-1],
+                "submitted_note": invoice_note or False,
+            })
         att.unlink()
         uploaded += 1
 

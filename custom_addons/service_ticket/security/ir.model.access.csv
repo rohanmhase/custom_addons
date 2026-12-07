@@ -9,6 +9,7 @@ access_event_manager,event.manager,model_svcticket_event,group_manager,1,0,0,0
 access_convlog_user,convlog.user,model_svcticket_conversation_log,group_user,1,1,1,0
 access_convlog_manager,convlog.manager,model_svcticket_conversation_log,group_manager,1,0,0,0
 access_cloud_photo_user,cloud.photo.user,model_svcticket_cloud_photo,group_user,1,0,0,0
+access_invoice_record_user,invoice.record.user,model_svcticket_invoice_record,group_user,1,0,0,0
 access_cloud_photo_manager,cloud.photo.manager,model_svcticket_cloud_photo,group_manager,1,1,1,1
 access_po_user,po.user,model_svcticket_po,group_user,1,0,0,0
 access_po_moderator,po.moderator,model_svcticket_po,group_moderator,1,1,1,0

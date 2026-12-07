@@ -50,7 +50,7 @@ class SvcTicketChannel(models.Model):
             self._send_external(code, partners, subject, body)
 
     @api.model
-    def send_mail(self, ticket, partners, subject, body, attachment_ids=None):
+    def send_mail(self, ticket, partners, subject, body,attachment_ids=None, cc_partners=None):
         """Send a real e-mail right now, through the company's outgoing server.
 
         - sent immediately (`sudo().send()`), not left in the queue cron
@@ -64,12 +64,15 @@ class SvcTicketChannel(models.Model):
             _logger.warning("No e-mail address for %s - mail skipped: %s",
                             partners, subject)
             return self.env["mail.mail"]
+        cc_partners = (cc_partners or self.env["res.partner"]).filtered(
+            lambda p: p.email) - partners
         company = self.env.company
         values = {
             "subject": subject,
             "body_html": body,
             "partner_ids": [(6, 0, partners.ids)],
             "email_to": ", ".join(p.email for p in partners),
+            "email_cc": ", ".join(cc_partners.mapped("email")),
             "email_from": company.email_formatted or self.env.user.email_formatted
             or False,
             "reply_to": company.email or self.env.user.email_formatted or False,

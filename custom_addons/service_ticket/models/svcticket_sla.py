@@ -15,7 +15,7 @@ _logger = logging.getLogger(__name__)
 
 LANES = [("facility", "Facility Team"), ("po", "PO Team"),
          ("approver", "Approver"), ("payment", "Payment Team"),
-         ("lead", "Team Lead")]
+         ("reporter", "Reporter"), ("lead", "Team Lead")]
 LANE_LABELS = dict(LANES)
 
 # Asia / Kolkata = UTC + 5:30. Team work hours are configured in IST, but
@@ -57,6 +57,9 @@ class SvcTicketSlaLine(models.Model):
 
     ticket_id = fields.Many2one("svcticket.ticket", required=True, ondelete="cascade", index=True)
     lane = fields.Selection(LANES, required=True, default="facility", index=True)
+    clock_team_id = fields.Many2one(
+        "svcticket.team", string="Team Responsible",
+        index=True, ondelete="set null")
     stage_id = fields.Many2one("svcticket.sla.stage", "Stage", ondelete="set null")
     stage_name = fields.Char(related="stage_id.name", store=True)
     sequence = fields.Integer(default=10)
@@ -84,8 +87,9 @@ class SvcTicketSlaLine(models.Model):
     # ------------------------------------------------------------- helpers
     def _window(self):
         self.ensure_one()
+        team = self.clock_team_id or self.ticket_id.current_team_id or self.ticket_id.team_id
         return (WorkWindow.always_on() if self.timer_type == "24_7"
-                else team_window(self.ticket_id.current_team_id or self.ticket_id.team_id))
+                else team_window(team))
 
     @staticmethod
     def _seconds(stage):
@@ -176,6 +180,7 @@ class SvcTicketSlaLine(models.Model):
             "sequence": last_seq + 10, "timer_type": timer_type,
             "deadline": _to_utc(add_working_seconds(
                 _now_ist(), effective_seconds, window)),
+            "clock_team_id": ticket.current_team_id.id or False,
         })
         if start_paused:
             line.action_pause("created paused")
@@ -219,9 +224,15 @@ class SvcTicketSlaLine(models.Model):
 
         team = (ticket.current_team_id or ticket.team_id).sudo()
         if self.breach_count <= 1:
-            # first reminder: the lead only
+            # Level 1 is the team's lead.
+            leads = team.lead_ids.filtered(lambda user: user.active)
+            if not leads:
+                return True
+            ticket.sudo().write({
+                "escalation_level": max(ticket.escalation_level, 1),
+            })
             ticket._send_mail(
-                ticket, team.lead_ids.mapped("partner_id"),
+                ticket, leads.mapped("partner_id"),
                 _("Hold approval overdue: %s") % ticket.name,
                 ticket._mail_html(
                     _("A hold request on <b>%s</b> has been waiting for you for "
@@ -234,13 +245,12 @@ class SvcTicketSlaLine(models.Model):
 
         # still nothing? then the lead is the one who is late - follow the
         # escalation step configured for this priority instead of mailing them again
-        targets = ticket._vetting_escalation_targets(team)
+        next_level = int(ticket.escalation_level or 0) + 1
+        targets = ticket._team_escalation_targets(
+            level=next_level, team=team)
         if not targets:
-            ticket.message_post(body=_(
-                "Hold approval is overdue and no escalation step is configured. "
-                "Set one in Configuration > Priorities & SLA (Escalate To)."))
             return True
-        ticket.sudo().write({"escalation_level": ticket.escalation_level + 1})
+        ticket.sudo().write({"escalation_level": next_level})
         ticket._send_mail(
             ticket, targets.mapped("partner_id"),
             _("Escalated - hold approval overdue: %s") % ticket.name,
@@ -397,6 +407,44 @@ class SvcTicketSlaTicket(models.Model):
             ("priority_id", "=", self.priority_id.id),
             ("active", "=", True), ("level", ">", current.level),
         ], order="level", limit=1)
+    def _fix_stage(self):
+        self.ensure_one()
+        acknowledge_stage = self._first_stage()
+        return self._next_stage(acknowledge_stage) or acknowledge_stage
+
+    def _advance_to_fix_clock(self):
+        for ticket in self:
+            fix_stage = ticket._fix_stage()
+            if not fix_stage:
+                continue
+
+            home_clock = ticket.sla_line_ids.filtered(
+                lambda line: line.clock_team_id == ticket.team_id
+                and line.state in ("running", "paused", "breached")
+                and not line.is_vetting
+            ).sorted("sequence")[-1:]
+            if not home_clock or home_clock.stage_id == fix_stage:
+                continue
+
+            seconds = fix_stage._seconds()
+            category = ticket.subcategory_id or ticket.category_id
+            timing = (category.get_sla_timing(ticket.priority_id, fix_stage.level)
+                      if category and ticket.priority_id else False)
+            if timing:
+                seconds = float(timing[0]) * {
+                    "minutes": 60.0, "hours": 3600.0, "days": 86400.0,
+                }.get(timing[1], 3600.0)
+
+            home_clock.write({
+                "stage_id": fix_stage.id,
+                "state": "running",
+                "paused_at": False,
+                "remaining_seconds": 0.0,
+                "deadline": _to_utc(add_working_seconds(
+                    _now_ist(), seconds, home_clock._window())),
+            })
+            home_clock._sync_ticket()
+        return True
 
     def _team_for_lane(self, lane):
         """Fallback owner for a lane, used only when no routing rule set one."""
@@ -441,60 +489,68 @@ class SvcTicketSlaTicket(models.Model):
         self._log_event("state", note=note or "%s -> %s" % (old, state))
         return old
 
-    def _vetting_escalation_targets(self, team=None):
-        """Who takes over when the team lead is the one who lets a hold rot.
+    def _team_escalation_targets(self, level=None, team=None):
+        """Resolve recipients only from the current team's escalation ladder.
 
-        It follows what the priority is configured with: the level's "Escalate
-        To" people if any were picked. When nothing is configured at all it falls
-        back to the Service Ticket managers, so a forgotten approval can never
-        sit silently forever.
+        Level 0 is the assigned members. Level 1 is the team's lead.
+        Levels 2+ must have an active, explicitly configured team row.
+        There is deliberately no Approver or Manager fallback.
         """
         self.ensure_one()
-        team = team or (self.current_team_id or self.team_id).sudo()
-        stage = self._next_stage(self.sla_stage_id) or self.sla_stage_id \
-            or self._first_stage()
-        targets = self.env["res.users"]
-        if stage and stage.escalate_to == "approvers" and stage.approver_ids:
-            targets = stage.approver_ids.mapped("user_id")
-        if not targets:
-            targets = self.env["res.users"].sudo().search(
-                [("groups_id", "in", self.env.ref("service_ticket.group_manager").id),
-                 ("active", "=", True)])
-        return targets - team.lead_ids
+        team = (team or self.current_team_id or self.team_id).sudo()
+        level = int(level if level is not None
+                    else (self.escalation_level or 0) + 1)
 
+        if not team:
+            return self.env["res.users"]
+
+        if level == 1:
+            return team.lead_ids.filtered(lambda user: user.active)
+
+        if level < 2:
+            return self.env["res.users"]
+
+        rule = team.escalation_rule_ids.filtered(
+            lambda row: row.active and row.level == level
+        )[:1]
+        return rule.user_ids.filtered(lambda user: user.active) if rule else self.env["res.users"]
     # ---------------------------------------------------------- escalation
     def _escalate(self, stage=None):
-        """Notify whoever this SLA level says, and bump the level counter."""
+        """Send the next escalation only to the assigned team's configured level."""
         self.ensure_one()
         stage = stage or self.sla_stage_id
         if not stage:
-            return
-        self.escalation_level += 1
-        targets = stage._target_users(self) - self.env.user
+            return False
+
+        level = int(self.escalation_level or 0) + 1
+        targets = self._team_escalation_targets(level=level)
         if not targets:
-            self.message_post(body=_("Level %s breached. No escalation target configured.")
-                              % stage.level)
-            return
+            # No configured users at this level: stop escalation mail.
+            # _handle_breach still applies the SLA stage's normal progression.
+            return False
+
+        self.sudo().write({"escalation_level": level})
         codes = stage.notify_channel_ids.mapped("code") or None
-        self.env["svcticket.channel"].notify(
-            self, targets.mapped("partner_id"),
-            _("Escalation: %s") % self.name,
-            _("<b>%s</b> breached SLA level %s (%s). Please take over.")
-            % (self.name, stage.level, stage.name), codes=codes)
-        # this method runs ON the ticket (self IS the ticket): there is no
-        # self.ticket_id here. That leftover line raised AttributeError, the cron
-        # swallowed it, and no escalation mail was ever sent.
-        ticket = self
-        ticket._send_mail(
-            ticket, targets.mapped("partner_id"),
-            _("SLA breached: %s") % ticket.name,
-            ticket._mail_html(
-                _("<b>%s</b> went past its deadline and is now at escalation level "
-                  "%s (%s).") % (ticket.name, stage.level, stage.name),
-                [(_("Location"), ticket.location_id.name),
-                 (_("Category"),
-                  (ticket.subcategory_id or ticket.category_id).display_name),
-                 (_("Deadline was"), ticket._ist(ticket.sla_deadline)),
-                 (_("With"), ticket.waiting_on),
-                 (_("Escalated to"), ", ".join(targets.mapped("name")))]))
-        self.message_post(body=_("Escalated to %s.") % ", ".join(targets.mapped("name")))
+        subject = _("SLA breached: %s") % self.name
+        body = self._mail_html(
+            _("<b>%s</b> breached SLA level %s (%s) and is now at team "
+              "escalation level %s.") % (
+                self.name, stage.level, stage.name, level),
+            [
+                (_("Location"), self.location_id.name),
+                (_("Category"),
+                 (self.subcategory_id or self.category_id).display_name),
+                (_("Deadline was"), self._ist(self.sla_deadline)),
+                (_("With"), self.waiting_on),
+                (_("Escalated to"), ", ".join(targets.mapped("name"))),
+            ],
+        )
+
+        self.env["svcticket.channel"].sudo().notify(
+            self, targets.mapped("partner_id"), subject, body, codes=codes)
+        self._send_mail(self, targets.mapped("partner_id"), subject, body)
+        self.sudo().message_post(
+            body=_("Escalated to %s at team level %s.") % (
+                ", ".join(targets.mapped("name")), level)
+        )
+        return True
