@@ -90,6 +90,7 @@ class ClinicDashboard(models.TransientModel):
                 ('remaining_sessions', '>=', 1),
                 ('remaining_sessions', '<=', 5),
                 ('last_therapy_date', '!=', False),
+                ('patient_status', '=', 'active'),
             ])
 
             rec.today_registered_patients = self.env['clinic.patient'].search_count(
@@ -237,7 +238,8 @@ class ClinicDashboard(models.TransientModel):
                 ('active', '=', True),
                 ('remaining_sessions', '>=', 1),
                 ('remaining_sessions', '<=', 5),
-                ('last_therapy_date', '!=', False)
+                ('last_therapy_date', '!=', False),
+                ('patient_status', '=', 'active'),
             ],
             'context': { 'create': False, 'open': False, 'edit': False, 'delete': False, 'block_archive': True
             }
