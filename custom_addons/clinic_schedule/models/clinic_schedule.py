@@ -223,18 +223,8 @@ class ClinicTherapist(models.Model):
 
     @api.model
     def _cron_reset_daily_floaters(self):
-        """
-        Runs nightly. Strips the temporary branch allocations from all pan-India
-        floaters so they can be freshly requested and routed the next day.
-        """
-        floaters = self.search([
-            ('designation', 'in', ['floater', 'hv']),
-            ('allowed_branch_ids', '!=', False)
-        ])
-        for floater in floaters:
-            # (5, 0, 0) is the ORM command to clear the Many2many relation entirely
-            floater.write({'allowed_branch_ids': [(5, 0, 0)]})
-        _logger.info(f"Nightly Matrix Reset: Cleared branch assignments for {len(floaters)} floaters.")
+        # Disabled: cross-branch deployments stay sticky until changed manually.
+        return True
 
     def unlink(self):
         for record in self:
@@ -325,10 +315,14 @@ class ClinicScheduleAppointment(models.Model):
                                                                                                  target_dt):
                     raise ValidationError(_("Schedule Locked: Target clinic date is locked. Please unlock it first."))
 
-                # B. 'Completed' Status Lock - Applies only to non-managers
-                if not is_manager and rec.attendance_state == 'completed':
-                    raise ValidationError(
-                        _("Record Locked: This session is 'Completed'. Only Managers can modify completed sessions."))
+                # B. Past-Date & Completed Lock - Applies to everyone
+                local_tz = pytz.timezone(self.env.user.tz or 'Asia/Kolkata')
+                today_ist = datetime.now(local_tz).date()
+                rec_date = pytz.utc.localize(rec.start_datetime).astimezone(local_tz).date() if rec.start_datetime else today_ist
+                if rec_date < today_ist:
+                    raise ValidationError(_("Schedule Locked: Past dates cannot be modified."))
+                if rec.attendance_state == 'completed':
+                    raise ValidationError(_("Record Locked: Completed therapy sessions cannot be modified."))
 
         # 2. AUDIT LOG GENERATION (Captured before values change)
         audit_map = {}
@@ -363,6 +357,8 @@ class ClinicScheduleAppointment(models.Model):
             if entries:
                 audit_map[rec.id] = entries
 
+            if not sys_bypass and any(f in vals for f in ('therapist_id', 'start_datetime', 'end_datetime', 'clinic_id')):
+                vals = dict(vals, is_manual_override=True)
         # 3. SAVE CHANGES
         res = super().write(vals)
 
@@ -631,11 +627,33 @@ class ClinicScheduleAppointment(models.Model):
             app.message_post(body=_(
                 "<b>System Auto-Unassigned:</b> Floater request was rejected by HO. Session moved to unassigned pool."))
 
+        # Clean up pending Manager To-Do activities
+        self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'clinic.therapist'),
+            ('res_id', '=', placeholder.id)
+        ]).unlink()
+
         # Archive placeholder
         placeholder.write({
             'active': False,
             'request_state': 'rejected'
         })
+        return True
+
+    @api.model
+    def _cron_auto_reject_expired_floater_requests(self):
+        """Auto-rejects pending floater requests not manually substituted within 24 hours."""
+        cutoff = fields.Datetime.now() - timedelta(hours=24)
+        expired = self.env['clinic.therapist'].sudo().search([
+            ('is_floater_request', '=', True),
+            ('request_state', '=', 'pending'),
+            ('active', '=', True),
+            ('create_date', '<=', cutoff),
+        ])
+        for req in expired:
+            self.sudo().action_reject_floater(req.id)
+        if expired:
+            _logger.info("Auto-rejected %s expired floater request(s) older than 24 hours.", len(expired))
         return True
 
     @api.model
@@ -933,10 +951,13 @@ class ClinicScheduleAppointment(models.Model):
                     raise ValidationError(
                         _("Schedule Locked: Cannot delete sessions from a locked date. Please unlock the matrix first."))
 
-                # Completed status lock applies to non-managers
-                if not is_manager and rec.attendance_state == 'completed':
-                    raise ValidationError(
-                        _("Record Locked: This session is 'Completed'. Only Managers can delete completed sessions."))
+                local_tz = pytz.timezone(self.env.user.tz or 'Asia/Kolkata')
+                today_ist = datetime.now(local_tz).date()
+                rec_date = pytz.utc.localize(rec.start_datetime).astimezone(local_tz).date() if rec.start_datetime else today_ist
+                if rec_date < today_ist:
+                    raise ValidationError(_("Schedule Locked: Cannot delete sessions from past dates."))
+                if rec.attendance_state == 'completed':
+                    raise ValidationError(_("Record Locked: Completed therapy sessions cannot be deleted."))
 
         return super().unlink()
 
@@ -1331,8 +1352,14 @@ class ClinicScheduleAppointment(models.Model):
             if vals.get('slot_type') == 'patient' and not vals.get('patient_id'):
                 raise ValidationError(_("A Patient must be selected for a Patient Session!"))
 
-            # Hard Lock Enforcement: Block EVERYONE from booking on locked dates
+            # Hard Lock Enforcement: Block EVERYONE from booking on past or locked dates
             if not sys_bypass and vals.get('clinic_id') and vals.get('start_datetime'):
+                local_tz = pytz.timezone(self.env.user.tz or 'Asia/Kolkata')
+                today_ist = datetime.now(local_tz).date()
+                dt_val = fields.Datetime.from_string(vals['start_datetime']) if isinstance(vals['start_datetime'], str) else vals['start_datetime']
+                target_ist = pytz.utc.localize(dt_val).astimezone(local_tz).date()
+                if target_ist < today_ist:
+                    raise ValidationError(_("Schedule Locked: Cannot create appointments on past dates."))
                 if self._is_date_locked(vals['clinic_id'], vals['start_datetime']):
                     raise ValidationError(_("Schedule Locked: This clinic date is locked. Please unlock the matrix to create appointments."))
 
@@ -1420,9 +1447,12 @@ class ClinicScheduleAppointment(models.Model):
                 self.env.user.name, lbl, target_date
             ))
 
+        local_tz = pytz.timezone(self.env.user.tz or 'Asia/Kolkata')
         target_date_obj = fields.Date.from_string(target_date)
-        start_day = datetime.combine(target_date_obj, time.min)
-        end_day = datetime.combine(target_date_obj, time.max)
+        start_day = local_tz.localize(datetime.combine(target_date_obj, time.min)).astimezone(pytz.utc).replace(
+            tzinfo=None)
+        end_day = local_tz.localize(datetime.combine(target_date_obj, time.max)).astimezone(pytz.utc).replace(
+            tzinfo=None)
 
         domain = [
             ('therapist_id', '=', therapist_id),
@@ -1431,27 +1461,40 @@ class ClinicScheduleAppointment(models.Model):
         ]
 
         appointments = self.search(domain)
+        reassigned_count = 0
         unassigned_count = 0
 
+        affected_apps = self.env['clinic.schedule.appointment']
         if action == 'late':
-            # Unassign only sessions before the expected arrival
             for app in appointments:
                 local_time = fields.Datetime.context_timestamp(self, app.start_datetime)
                 if local_time.hour < int(expected_arrival):
-                    app.write({'therapist_id': False})
-                    app.message_post(body=_(
-                        "<b>System Auto-Unassigned:</b> Therapist marked as arriving late (%s:00).") % expected_arrival)
-                    unassigned_count += 1
+                    affected_apps |= app
         elif action in ['no_show', 'wo', 'leave']:
-            # Unassign all sessions for the day
-            unassigned_count = len(appointments)
-            appointments.write({'therapist_id': False})
-            for app in appointments:
-                app.message_post(body=_("<b>System Auto-Unassigned:</b> Therapist marked as %s.") % lbl)
+            affected_apps = appointments
+
+        for app in affected_apps:
+            replacement = app._find_replacement_therapist_for_slot() if app.slot_type == 'patient' else False
+            if replacement:
+                app.write({'therapist_id': replacement.id})
+                app._ensure_therapist_lunch_break(replacement.id, app.clinic_id.id, target_date_obj)
+                app.message_post(body=_(
+                    "<b>System Self-Healed Reassignment:</b> Original therapist marked as %s. "
+                    "Automatically reassigned to <b>%s</b>."
+                ) % (lbl, replacement.name))
+                reassigned_count += 1
+            else:
+                app.write({'therapist_id': False})
+                app.message_post(body=_(
+                    "<b>System Auto-Unassigned:</b> Therapist marked as %s (no free same-gender replacement at this hour)."
+                ) % lbl)
+                unassigned_count += 1
 
         msg = f"{therapist.name} updated to {lbl}."
+        if reassigned_count > 0:
+            msg += f" {reassigned_count} session(s) auto-reassigned to available staff."
         if unassigned_count > 0:
-            msg += f" {unassigned_count} dependent sessions were automatically moved to UNASSIGNED."
+            msg += f" {unassigned_count} session(s) moved to UNASSIGNED."
 
         return {'status': 'success', 'message': msg}
 
@@ -1461,6 +1504,85 @@ class ClinicScheduleAppointment(models.Model):
         user = self.env.user
         is_manager = user.has_group('clinic_schedule.group_clinic_schedule_manager')
         total_scheduled_ids = set()
+
+        # ==========================================
+        # 1. STRICT DROPDOWN ISOLATION
+        # ==========================================
+        clinic_domain = []
+        if not is_manager:
+            allowed_ids = set()
+            if hasattr(user, 'clinic_id') and user.clinic_id: allowed_ids.add(user.clinic_id.id)
+            if hasattr(user, 'clinic_ids') and user.clinic_ids: allowed_ids.update(user.clinic_ids.ids)
+            if hasattr(user, 'op_fund_managed_clinic_ids') and user.op_fund_managed_clinic_ids: allowed_ids.update(
+                user.op_fund_managed_clinic_ids.ids)
+            if hasattr(user,
+                       'op_fund_ho_managed_clinic_ids') and user.op_fund_ho_managed_clinic_ids: allowed_ids.update(
+                user.op_fund_ho_managed_clinic_ids.ids)
+            clinic_domain = [('id', 'in', list(allowed_ids))]
+
+        clinics_records = self.env["clinic.clinic"].sudo().search_read(clinic_domain, ["id", "name", "region_id"])
+
+        region_domain = []
+        if not is_manager and clinics_records:
+            allowed_region_ids = [c['region_id'][0] for c in clinics_records if c.get('region_id')]
+            region_domain = [('id', 'in', allowed_region_ids)] if allowed_region_ids else [('id', 'in', [])]
+
+        regions_records = self.env["clinic.region"].sudo().search_read(region_domain, ["id", "name"])
+
+        if not clinic_id and clinics_records:
+            clinic_id = clinics_records[0]["id"]
+
+        if not clinic_id or not target_date:
+            return {
+                "therapists": [], "appointments": [], "clinics": [], "regions": [], "selected_clinic_id": 0,
+                "kpis": {"rs_count": 0, "fixed_count": 0, "floater_count": 0, "hv_count": 0,
+                         "male_therapist_count": 0, "female_therapist_count": 0,
+                         "male_fixed": 0, "male_floater": 0, "male_hv": 0,
+                         "female_fixed": 0, "female_floater": 0, "female_hv": 0,
+                         "utilization": 0, "allotted_clinic": 0,
+                         "allotted_hv": 0, "self_scheduled": 0, "outstanding": 0,
+                         "male_patient_count": 0, "female_patient_count": 0, "total_scheduled": len(total_scheduled_ids),}
+            }
+
+        clinic_id = int(clinic_id)
+        target_date_obj = fields.Date.from_string(target_date)
+        start_day = datetime.combine(target_date_obj, time(0, 0, 0))
+        end_day = datetime.combine(target_date_obj, time(23, 59, 59))
+
+        # ==========================================
+        # 2. LOCAL APPOINTMENTS (Normal Security)
+        # ==========================================
+        appointments_raw = self.search([
+            ("clinic_id", "=", clinic_id),
+            ("start_datetime", ">=", start_day),
+            ("end_datetime", "<=", end_day)
+        ], order="start_datetime asc")
+
+        daily_states = self.env["clinic.therapist.daily.state"].search([("target_date", "=", target_date)])
+        state_map = {s.therapist_id.id: s for s in daily_states}
+
+        scheduled_therapist_ids = appointments_raw.mapped('therapist_id').ids
+        today_obj = fields.Date.context_today(self)
+        base_domain = [("active", "=", True)]
+        pulled_ids = pulled_therapist_ids or []
+
+        if target_date_obj > today_obj:
+            matrix_condition = [
+                "|", "|", "|", "|",
+                ("is_buffer", "=", True),
+                ("id", "in", scheduled_therapist_ids),
+                ("id", "in", pulled_ids),
+                ("base_branch_id", "=", clinic_id),
+                ("allowed_branch_ids", "in", clinic_id)
+            ]
+        else:
+            matrix_condition = [
+                "|", "|", "|",
+                ("is_buffer", "=", True),
+                ("id", "in", scheduled_therapist_ids),
+                ("base_branch_id", "=", clinic_id),
+                ("allowed_branch_ids", "in", clinic_id)
+            ]
 
         # ==========================================
         # 1. STRICT DROPDOWN ISOLATION
@@ -1527,6 +1649,8 @@ class ClinicScheduleAppointment(models.Model):
         base_domain = [("active", "=", True)]
         pulled_ids = pulled_therapist_ids or []
 
+        target_date_obj = fields.Date.from_string(target_date)
+        today_obj = fields.Date.context_today(self)
         if target_date_obj > today_obj:
             # FIX: Allow ANY therapist (Fixed, Floater, HV) allotted to this branch to appear on future boards
             matrix_condition = [
@@ -1646,7 +1770,8 @@ class ClinicScheduleAppointment(models.Model):
 
         patient_ids = all_apps_to_render.mapped("patient_id").ids
         patient_data = self.env["clinic.patient"].sudo().search_read(
-            [("id", "in", patient_ids)], ["id", "name", "gender", "mrn", "remaining_sessions"]
+            [("id", "in", patient_ids)],
+            ["id", "name", "gender", "mrn", "remaining_sessions", "sticky_therapist_rating"]
         ) if patient_ids else []
         patient_map = {p["id"]: p for p in patient_data}
 
@@ -1738,7 +1863,9 @@ class ClinicScheduleAppointment(models.Model):
                 "actual_therapist_name": app.actual_therapist_id.name if app.actual_therapist_id else "",
                 "is_therapist_mismatch": app.is_therapist_mismatch,
                 "actual_therapist_name": app.actual_therapist_id.name if app.actual_therapist_id else "",
-                "manual_completion_user_name": app.manual_completion_user_id.name if app.manual_completion_user_id else ""
+                "manual_completion_user_name": app.manual_completion_user_id.name if app.manual_completion_user_id else "",
+                "is_auto_slotted": bool(app.is_auto_slotted),
+                "sticky_rating": p_info.get("sticky_therapist_rating", 0.0) if p_info else 0.0
 
             })
         # ==========================================
@@ -2134,28 +2261,31 @@ class ClinicScheduleAppointment(models.Model):
             ('notification_status', 'in', ['pending', 'failed'])
         ])
 
-        if not appointments:
-            return {'status': 'info', 'message': _('0 eligible appointments found for notification.')}
+        sched_sent = 0
+        if appointments:
+            template = self.env['whatsapp.template'].search([
+                ('model_id.model', '=', self._name),
+                ('active', '=', True)
+            ], limit=1)
+            if not template:
+                return {'status': 'warning', 'message': _('No active WhatsApp template configured for Appointments.')}
+            created_queue = template.send_messages(appointments)
+            if created_queue:
+                queued_app_ids = created_queue.mapped('res_id')
+                appointments.filtered(lambda a: a.id in queued_app_ids).write({'notification_status': 'queued'})
+                self.env['whatsapp.message.queue'].sudo().process_message_queue(batch_size=len(created_queue))
+                sched_sent = len(created_queue)
 
-        template = self.env['whatsapp.template'].search([
-            ('model_id.model', '=', self._name),
-            ('active', '=', True)
-        ], limit=1)
+        unsched_sent = 0
+        if hasattr(self, '_dispatch_unscheduled_patients_for_clinics'):
+            unsched_sent = self._dispatch_unscheduled_patients_for_clinics([int(clinic_id)], target_date_obj)
 
-        if not template:
-            return {'status': 'warning', 'message': _('No active WhatsApp template configured for Appointments.')}
-
-        created_queue = template.send_messages(appointments)
-        if created_queue:
-            queued_app_ids = created_queue.mapped('res_id')
-            appointments.filtered(lambda a: a.id in queued_app_ids).write({'notification_status': 'queued'})
-            # Trigger dispatch immediate flush
-            self.env['whatsapp.message.queue'].sudo().process_message_queue(batch_size=len(created_queue))
+        if sched_sent or unsched_sent:
             return {
                 'status': 'success',
-                'message': _('Successfully dispatched %s notifications.') % len(created_queue)
+                'message': _('Dispatched %s scheduled reminder(s) and %s unscheduled notice(s).') % (sched_sent, unsched_sent)
             }
-        return {'status': 'warning', 'message': _('Failed to queue messages (verify patient phone numbers).')}
+        return {'status': 'info', 'message': _('0 eligible scheduled or unscheduled patients found for notification.')}
 
     @api.model
     def _cron_consume_notification_queue(self):
@@ -2283,27 +2413,41 @@ class ClinicScheduleAppointment(models.Model):
             ('therapist_id', '!=', False),
             ('notification_status', 'in', ['pending', 'failed'])
         ])
-        if not appointments:
-            return {'status': 'info',
-                    'message': _('0 eligible appointments found for notification across selected clinics.')}
+        sched_sent = 0
+        if appointments:
+            template = self.env['whatsapp.template'].search([
+                ('model_id.model', '=', self._name),
+                ('active', '=', True)
+            ], limit=1)
+            if not template:
+                return {'status': 'warning', 'message': _('No active WhatsApp template configured for Appointments.')}
+            created_queue = template.send_messages(appointments)
+            if created_queue:
+                queued_app_ids = created_queue.mapped('res_id')
+                appointments.filtered(lambda a: a.id in queued_app_ids).write({'notification_status': 'queued'})
+                if 'whatsapp.message.queue' in self.env:
+                    self.env['whatsapp.message.queue'].sudo().process_message_queue(batch_size=len(created_queue))
+                sched_sent = len(created_queue)
 
-        template = self.env['whatsapp.template'].search([
-            ('model_id.model', '=', self._name),
-            ('active', '=', True)
-        ], limit=1)
-        if not template:
-            return {'status': 'warning', 'message': _('No active WhatsApp template configured for Appointments.')}
+        unsched_sent = 0
+        if hasattr(self, '_dispatch_unscheduled_patients_for_clinics'):
+            unsched_sent = self._dispatch_unscheduled_patients_for_clinics(clinic_ids, target_date_obj)
 
-        created_queue = template.send_messages(appointments)
-        if created_queue:
-            queued_app_ids = created_queue.mapped('res_id')
-            appointments.filtered(lambda a: a.id in queued_app_ids).write({'notification_status': 'queued'})
+        if sched_sent or unsched_sent:
             return {
                 'status': 'success',
-                'message': _('Successfully queued %s notifications across %s clinic(s).') % (len(created_queue),
-                                                                                             len(clinic_ids))
+                'message': _('Dispatched %s scheduled reminder(s) and %s unscheduled notice(s) across %s clinic(s).') % (
+                    sched_sent, unsched_sent, len(clinic_ids)
+                )
             }
-        return {'status': 'warning', 'message': _('Failed to queue messages (verify patient phone numbers).')}
+        return {'status': 'info',
+                'message': _('0 eligible scheduled or unscheduled patients found across selected clinics.')}
+
+class ClinicClinic(models.Model):
+    _inherit = 'clinic.clinic'
+    region_id = fields.Many2one('clinic.region', string='Operating Region')
+    operating_start_hour = fields.Float(string='Opening Hour (24h)', default=10.0, help="e.g., 9.5 for 9:30 AM, 10.0 for 10:00 AM")
+    operating_end_hour = fields.Float(string='Closing Hour (24h)', default=20.0, help="e.g., 20.0 for 8:00 PM, 21.0 for 9:00 PM")
 
 
 class ClinicTherapistImportLog(models.Model):

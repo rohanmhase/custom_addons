@@ -756,8 +756,10 @@ export class ClinicMatrixDashboard extends Component {
 
     get filteredClinics() {
         const regionId = parseInt(this.state.selectedRegion);
-        if (!regionId) return this.state.clinics;
-        return this.state.clinics.filter(c => c.region_id && c.region_id[0] === regionId);
+        const list = !regionId
+            ? [...this.state.clinics]
+            : this.state.clinics.filter(c => c.region_id && c.region_id[0] === regionId);
+        return list.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }));
     }
 
     get isToday() {

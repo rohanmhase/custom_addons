@@ -32,6 +32,8 @@ class ClinicClinic(models.Model):
         help="WhatsApp number used for direct patient chat redirection"
     )
     helpline_phone = fields.Char(string='Clinic Helpline / Landline')
+    opening_hour = fields.Float(string='Opening Time', default=10.0, help='Clinic opening hour in 24h format (e.g. 10.0 = 10:00 AM)')
+    closing_hour = fields.Float(string='Closing Time', default=20.0, help='Clinic closing hour in 24h format (e.g. 20.0 = 08:00 PM)')
 
     def get_helpline_display(self):
         """Dynamically chains all active admin phone numbers with fallback."""

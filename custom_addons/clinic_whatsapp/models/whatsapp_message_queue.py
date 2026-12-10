@@ -193,6 +193,50 @@ class WhatsappMessageQueue(models.Model):
               'error_message': False,
           })
 
+          if record.meta_template_name == 'therapy_session_unscheduled_notice':
+            try:
+              btn_payload = {
+                  'messaging_product': 'whatsapp',
+                  'recipient_type': 'individual',
+                  'to': formatted_phone,
+                  'type': 'interactive',
+                  'interactive': {
+                      'type': 'button',
+                      'body': {
+                          'text': f"Tap *Book Slot* below to view open same-gender therapy slots for tomorrow at {record.clinic_id.name or 'our clinic'}."
+                      },
+                      'action': {
+                          'buttons': [
+                              {
+                                  'type': 'reply',
+                                  'reply': {'id': 'book_slot_tomorrow', 'title': 'Book Slot'},
+                              }
+                          ]
+                      },
+                  },
+              }
+              btn_resp = requests.post(endpoint, json=btn_payload, headers=headers, timeout=15)
+              btn_json = btn_resp.json() if btn_resp.content else {}
+              btn_wamid = (btn_json.get('messages') or [{}])[0].get('id')
+              self.sudo().create({
+                  'template_id': False,
+                  'meta_template_name': 'session_interactive_buttons',
+                  'language_code': 'en',
+                  'phone_number_id': sender_id,
+                  'clinic_id': record.clinic_id.id if record.clinic_id else False,
+                  'patient_name': record.patient_name or 'Patient',
+                  'phone': formatted_phone,
+                  'message_body': f"[Book Slot Button] Prompted {record.patient_name or 'Patient'} for tomorrow's open slots.",
+                  'res_model': record.res_model,
+                  'res_id': record.res_id,
+                  'state': 'sent' if btn_resp.status_code in (200, 201) and btn_wamid else 'error',
+                  'wamid': btn_wamid or False,
+                  'sent_date': fields.Datetime.now(),
+                  'error_message': False if (btn_resp.status_code in (200, 201) and btn_wamid) else btn_resp.text,
+              })
+            except Exception as btn_err:
+              _logger.exception("Failed sending interactive Book Slot button for queue #%s: %s", record.id, str(btn_err))
+
           if (
               record.res_model == 'clinic.schedule.appointment'
               and record.res_id
