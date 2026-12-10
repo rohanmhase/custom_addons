@@ -11,5 +11,17 @@
             <field name="numbercall">-1</field>
             <field name="active">True</field>
         </record>
+        <record id="ir_cron_notify_unscheduled_patients" model="ir.cron">
+            <field name="name">Clinic WhatsApp: Notify Unscheduled Patients for Tomorrow</field>
+            <field name="model_id" ref="clinic_schedule.model_clinic_schedule_appointment"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_notify_unscheduled_patients()</field>
+            <field name="user_id" ref="base.user_root"/>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="nextcall" eval="(DateTime.now().replace(hour=15, minute=30, second=0) + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="active">False</field>
+        </record>
+
     </data>
 </odoo>

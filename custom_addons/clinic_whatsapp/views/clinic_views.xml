@@ -18,6 +18,8 @@
                         <field name="admin_phone_3" placeholder="10-digit mobile number"/>
                         <field name="helpline_phone" placeholder="Reception / Landline"/>
                         <field name="sender_phone_id" options="{'no_create': True}"/>
+                        <field name="opening_hour" widget="float_time"/>
+                        <field name="closing_hour" widget="float_time"/>
                     </group>
                 </group>
             </xpath>

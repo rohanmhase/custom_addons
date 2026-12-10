@@ -11,3 +11,4 @@ access_whatsapp_message_reply_user,whatsapp.message.reply.user,model_whatsapp_me
 access_whatsapp_message_reply_manager,whatsapp.message.reply.manager,model_whatsapp_message_reply,base.group_system,1,1,1,1
 access_whatsapp_compose_wizard_user,whatsapp.compose.wizard.user,model_whatsapp_compose_wizard,base.group_user,1,1,1,1
 access_whatsapp_compose_wizard_manager,whatsapp.compose.wizard.manager,model_whatsapp_compose_wizard,base.group_system,1,1,1,1
+access_clinic_schedule_change_log_user,clinic.schedule.change.log.user,model_clinic_schedule_change_log,base.group_user,1,1,1,1
