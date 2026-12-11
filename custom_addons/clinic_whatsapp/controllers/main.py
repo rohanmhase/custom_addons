@@ -574,7 +574,7 @@ def _handle_patient_self_booking(env, dispatch_phone_id, from_phone, clean_phone
         _send_whatsapp_session_text(env, dispatch_phone_id, from_phone, msg)
         return True
 
-    if (patient.remaining_sessions or 0) <= 0:
+    if patient.patient_status != 'active' or (patient.remaining_sessions or 0) <= 0:
         return False
 
     # F. Step 1 Slot Selection for New Booking: "slot_<tid>_<hour>" -> ask "Are you sure?"

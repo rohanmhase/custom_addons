@@ -40,6 +40,7 @@
                             <field name="visit_type" widget="radio" options="{'horizontal': True}" invisible="slot_type != 'patient'"/>
                             <field name="clinic_id" options="{'no_create': True}"/>
                             <field name="therapist_id" options="{'no_create': True}" domain="['|', ('allowed_branch_ids', '=', False), ('allowed_branch_ids', 'in', clinic_id)]"/>
+                            <field name="removal_reason" invisible="slot_type != 'patient' or therapist_id" required="slot_type == 'patient' and not therapist_id and id"/>
                         </group>
                         <group>
                             <field name="allowed_patient_ids" invisible="1"/>

@@ -10,9 +10,23 @@ _logger = logging.getLogger(__name__)
 class PatientSession(models.Model):
     _inherit = 'patient.session'
 
-    def _validate_slotter_gate(self, patient, session_date):
-        """Blocks therapy entry unless patient is in the slotter OR it is their 1st enrollment therapy."""
-        if not patient or not session_date:
+
+    @api.onchange('session_type')
+    def _onchange_session_type_self_therapist(self):
+        for rec in self:
+            if rec.session_type == 'self':
+                self_therapist = self.env['clinic.therapist'].sudo().search([('name', '=ilike', 'Self')], limit=1)
+                rec.therapist_id = self_therapist.id
+                if 'therapist_name' in rec._fields:
+                    rec.therapist_name = self_therapist.name
+            elif rec.therapist_id and (rec.therapist_id.vendor_id or '').upper() == 'SELF':
+                rec.therapist_id = False
+                if 'therapist_name' in rec._fields:
+                    rec.therapist_name = False
+
+    def _validate_slotter_gate(self, patient, session_date, session_type=None):
+        """Blocks therapy entry unless self-therapy, patient is in slotter, or 1st enrollment therapy."""
+        if session_type == 'self' or not patient or not session_date:
             return
 
         Appointment = self.env['clinic.schedule.appointment'].sudo()
@@ -49,7 +63,7 @@ class PatientSession(models.Model):
         local_tz = pytz.timezone(self.env.user.tz or 'Asia/Kolkata')
 
         for rec in self:
-            if not rec.patient_id or not rec.session_date:
+            if rec.session_type == 'self' or not rec.patient_id or not rec.session_date:
                 continue
 
             start_local = local_tz.localize(datetime.combine(rec.session_date, time.min))
@@ -88,30 +102,52 @@ class PatientSession(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        self_therapist = None
         for vals in vals_list:
+            if vals.get('session_type') == 'self':
+                if not self_therapist:
+                    self_therapist = self.env['clinic.therapist'].sudo().search([('name', '=ilike', 'Self')], limit=1)
+                vals['therapist_id'] = self_therapist.id
+                if 'therapist_name' in self._fields:
+                    vals['therapist_name'] = self_therapist.name
+                continue
+
             patient_id = vals.get('patient_id') or self.env.context.get('default_patient_id')
             session_date = vals.get('session_date') or self._ist_date()
             if isinstance(session_date, str):
                 session_date = fields.Date.from_string(session_date)
             if patient_id:
                 patient = self.env['clinic.patient'].sudo().browse(patient_id)
-                self._validate_slotter_gate(patient, session_date)
+                self._validate_slotter_gate(patient, session_date, session_type=vals.get('session_type'))
 
         records = super().create(vals_list)
-        records._sync_matrix_completion()
-        patients = records.mapped('patient_id').sudo()
-        patients._compute_sticky_therapist()
-        self.env['patient.enrollment'].sudo().search([
-            ('patient_id', 'in', patients.ids),
-            ('payment_state', '=', 'paid'),
-            ('active', '=', True),
-            ('state', '=', 'active'),
-        ])._sync_tomorrow_auto_slot()
+        non_self_records = records.filtered(lambda r: r.session_type != 'self')
+        non_self_records._sync_matrix_completion()
+
+        patients = non_self_records.mapped('patient_id').sudo()
+        if patients:
+            patients._compute_sticky_therapist()
+
+        all_patients = records.mapped('patient_id').sudo()
+        if all_patients:
+            self.env['patient.enrollment'].sudo().search([
+                ('patient_id', 'in', all_patients.ids),
+                ('payment_state', '=', 'paid'),
+                ('active', '=', True),
+                ('state', '=', 'active'),
+            ])._sync_tomorrow_auto_slot()
         return records
 
     def write(self, vals):
+        if vals.get('session_type') == 'self':
+            self_therapist = self.env['clinic.therapist'].sudo().search([('name', '=ilike', 'Self')], limit=1)
+            vals = dict(vals, therapist_id=self_therapist.id)
+            if 'therapist_name' in self._fields:
+                vals['therapist_name'] = self_therapist.name
+
         res = super().write(vals)
-        if 'therapist_id' in vals or 'session_date' in vals or 'patient_id' in vals:
-            self._sync_matrix_completion()
-            self.mapped('patient_id').sudo()._compute_sticky_therapist()
+        non_self = self.filtered(lambda r: r.session_type != 'self')
+        if non_self and ('therapist_id' in vals or 'session_date' in vals or 'patient_id' in vals):
+            non_self._sync_matrix_completion()
+            non_self.mapped('patient_id').sudo()._compute_sticky_therapist()
         return res

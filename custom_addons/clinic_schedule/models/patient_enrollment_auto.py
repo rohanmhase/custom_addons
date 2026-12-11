@@ -99,6 +99,7 @@ class ClinicPatientSticky(models.Model):
             ('patient_id', '=', patient.id),
             ('active', '=', True),
             ('therapist_id', '!=', False),
+            ('session_type', '!=', 'self'),
         ], order='session_date asc, id asc')
 
         local_tz = pytz.timezone('Asia/Kolkata')
@@ -324,6 +325,7 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
             ('state', '=', 'active'),
             ('is_buffer', '=', False),
             ('is_floater_request', '=', False),
+            ('vendor_id', '!=', 'SELF'),
             '|', ('base_branch_id', '=', self.clinic_id.id), ('allowed_branch_ids', 'in', self.clinic_id.id),
         ])
         for t in branch_staff:
@@ -481,7 +483,7 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
             p = enr.patient_id
             if not p or p.id in already_slotted_pids or p.id in notified_pids:
                 continue
-            if (enr.total_sessions - enr.used_sessions) <= 0 or (p.remaining_sessions or 0) <= 0:
+            if p.patient_status != 'active' or (enr.total_sessions - enr.used_sessions) <= 0 or (p.remaining_sessions or 0) <= 0:
                 continue
 
             open_hrs = self.get_clinic_open_slots_for_patient(p.id, enr.clinic_id.id, tomorrow)
@@ -547,6 +549,7 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
         for t in self.env['clinic.therapist'].sudo().search([
             ('active', '=', True), ('state', '=', 'active'),
             ('is_buffer', '=', False), ('is_floater_request', '=', False),
+            ('vendor_id', '!=', 'SELF'),
             '|', ('base_branch_id', '=', int(clinic_id)), ('allowed_branch_ids', 'in', int(clinic_id)),
         ]):
             if not self._is_therapist_eligible_for_clinic_day(t, int(clinic_id), target_date, start_day_utc,
@@ -674,6 +677,7 @@ class PatientEnrollmentAutoSlot(models.Model):
             ('state', '=', 'active'),
             ('is_buffer', '=', False),
             ('is_floater_request', '=', False),
+            ('vendor_id', '!=', 'SELF'),
             '|', ('base_branch_id', '=', self.clinic_id.id), ('allowed_branch_ids', 'in', self.clinic_id.id),
         ])
         fallback_ranked = []
@@ -770,7 +774,7 @@ class PatientEnrollmentAutoSlot(models.Model):
         for rec in self:
             if not rec.active or rec.payment_state != 'paid' or rec.state != 'active':
                 continue
-            if not rec.patient_id or not rec.clinic_id:
+            if not rec.patient_id or not rec.clinic_id or rec.patient_id.patient_status != 'active':
                 continue
             # Bypass Day 1: do not auto-slot until initial Day 1 therapy is completed
             if (rec.used_sessions or 0) <= 0:

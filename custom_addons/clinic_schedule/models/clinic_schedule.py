@@ -274,6 +274,24 @@ class ClinicScheduleAppointment(models.Model):
         ('self', 'Self Therapy')
     ], string="Visit Type", default='clinic', tracking=True)
 
+    REMOVAL_REASON_SELECTION = [
+        ('slot_arrangement_issue', 'Slot Arrangement Issue'),
+        ('manpower_therapist_unavailable', 'Manpower Issue/Therapist Unavailable'),
+        ('patient_not_came', 'Patient Not Came'),
+        ('no_therapy_cancelled', 'No Therapy Cancelled'),
+        ('other', 'Other'),
+        ('patient_requested_reschedule', 'Patient Requested Reschedule'),
+        ('therapist_travel_issue', 'Therapist Travel / Transportation Issue'),
+        ('patient_travel_issue', 'Patient Travel / Transportation Issue'),
+        ('uninformed_absenteeism_therapist', 'Uninformed Absenteeism (Therapist)'),
+    ]
+    removal_reason = fields.Selection(
+        REMOVAL_REASON_SELECTION,
+        string="Removal / Unassign Reason",
+        tracking=True,
+        index=True,
+    )
+
     notification_status = fields.Selection([
         ('pending', 'Pending'),
         ('queued', 'Queued'),
@@ -295,10 +313,56 @@ class ClinicScheduleAppointment(models.Model):
         'clinic_id', 'slot_type', 'visit_type'
     }
 
+    @api.model
+    def _enforce_live_ist_and_unresolved_gate(self, vals_list, is_create=True):
+        if self.env.su or self.env.context.get('bypass_matrix_lock'):
+            return
+        local_tz = pytz.timezone('Asia/Kolkata')
+        now_ist = datetime.now(local_tz)
+        today_ist = now_ist.date()
+        # Allow a 5-minute grace window for a slot currently starting
+        cutoff_ist = now_ist - timedelta(minutes=5)
+
+        checked_clinics = set()
+        for vals in vals_list:
+            slot_type = vals.get('slot_type', 'patient')
+            start_val = vals.get('start_datetime')
+            if start_val:
+                dt_obj = fields.Datetime.from_string(start_val) if isinstance(start_val, str) else start_val
+                if dt_obj:
+                    start_ist = pytz.utc.localize(dt_obj).astimezone(local_tz)
+                    if start_ist < cutoff_ist:
+                        raise ValidationError(_(
+                            "Live IST Time Lock: Cannot book or move a slot to a past date/time (%s IST). Current IST time is %s."
+                        ) % (start_ist.strftime('%d %b %Y %I:%M %p'), now_ist.strftime('%d %b %Y %I:%M %p')))
+
+            clinic_id = vals.get('clinic_id')
+            if is_create and slot_type == 'patient' and clinic_id and int(clinic_id) not in checked_clinics:
+                cid = int(clinic_id)
+                checked_clinics.add(cid)
+                y_date = today_ist - timedelta(days=1)
+                y_start_utc = local_tz.localize(datetime.combine(y_date, time(0, 0, 0))).astimezone(pytz.utc).replace(tzinfo=None)
+                y_end_utc = local_tz.localize(datetime.combine(y_date, time(23, 59, 59))).astimezone(pytz.utc).replace(tzinfo=None)
+                unresolved_count = self.sudo().search_count([
+                    ('clinic_id', '=', cid),
+                    ('slot_type', '=', 'patient'),
+                    ('start_datetime', '>=', y_start_utc),
+                    ('start_datetime', '<=', y_end_utc),
+                    ('attendance_state', 'in', ['scheduled', 'in_progress']),
+                ])
+                if unresolved_count > 0:
+                    raise ValidationError(_(
+                        "Mandatory Previous-Day Closure Required: %s patient session(s) from yesterday (%s) are still unclosed or unassigned. "
+                        "Please mark them as Patient No-Show, Therapist No-Show, or remove/unassign them with a reason before adding new slotter entries."
+                    ) % (unresolved_count, y_date.strftime('%d %b %Y')))
+
     def write(self, vals):
         sys_bypass = self.env.su or self.env.context.get('bypass_matrix_lock')
         is_manager = self.env.user.has_group('clinic_schedule.group_clinic_schedule_manager')
         business_fields = self.CRITICAL_SCHEDULE_FIELDS | {'patient_id', 'attendance_state'}
+
+        if 'start_datetime' in vals:
+            self._enforce_live_ist_and_unresolved_gate([vals], is_create=False)
 
         # 1. HARD LOCK ENFORCEMENT
         if not sys_bypass and any(f in vals for f in business_fields):
@@ -319,8 +383,16 @@ class ClinicScheduleAppointment(models.Model):
                 local_tz = pytz.timezone(self.env.user.tz or 'Asia/Kolkata')
                 today_ist = datetime.now(local_tz).date()
                 rec_date = pytz.utc.localize(rec.start_datetime).astimezone(local_tz).date() if rec.start_datetime else today_ist
-                if rec_date < today_ist:
+                if rec_date < today_ist and not self.env.context.get('bypass_past_date_resolution'):
                     raise ValidationError(_("Schedule Locked: Past dates cannot be modified."))
+                if (
+                    'therapist_id' in vals
+                    and not vals.get('therapist_id')
+                    and rec.slot_type == 'patient'
+                    and rec.therapist_id
+                    and not (vals.get('removal_reason') or rec.removal_reason)
+                ):
+                    raise ValidationError(_("Please select a Removal / Unassign Reason before unassigning a patient from a therapist."))
                 if rec.attendance_state == 'completed':
                     raise ValidationError(_("Record Locked: Completed therapy sessions cannot be modified."))
 
@@ -447,7 +519,7 @@ class ClinicScheduleAppointment(models.Model):
 
         for old_app in yesterday_sessions:
             if not old_app.patient_id or old_app.patient_id.id in today_patient_ids: continue
-            if old_app.patient_id.remaining_sessions <= 0: continue
+            if old_app.patient_id.patient_status != 'active' or old_app.patient_id.remaining_sessions <= 0: continue
 
             new_start = old_app.start_datetime + timedelta(days=1)
             new_end = old_app.end_datetime + timedelta(days=1)
@@ -961,6 +1033,107 @@ class ClinicScheduleAppointment(models.Model):
 
         return super().unlink()
 
+    @api.model
+    def action_remove_or_unassign_with_reason(self, app_id, mode, reason_code, notes=''):
+        """Removes or unassigns a slotter entry while recording a mandatory operational reason."""
+        app = self.browse(int(app_id))
+        if not app.exists():
+            return {'status': 'warning', 'message': _('Slot record no longer exists.')}
+
+        reason_map = dict(self.REMOVAL_REASON_SELECTION)
+        if reason_code not in reason_map:
+            raise ValidationError(_("Please select a valid reason before removing or unassigning this slot."))
+
+        reason_label = reason_map[reason_code]
+        clean_notes = (notes or '').strip()
+        full_reason = f"{reason_label} - {clean_notes}" if clean_notes else reason_label
+
+        old_tid = app.therapist_id.id if app.therapist_id else False
+        old_tname = app.therapist_id.name if app.therapist_id else 'Unassigned'
+        clinic_id = app.clinic_id.id
+        patient_id = app.patient_id.id if app.patient_id else False
+        patient_name = app.patient_id.name if app.patient_id else (app.slot_type or 'Slot')
+        start_dt = app.start_datetime
+
+        if 'clinic.schedule.change.log' in self.env:
+            self.env['clinic.schedule.change.log'].sudo().create({
+                'appointment_id': app.id if mode == 'unassign' else False,
+                'clinic_id': clinic_id,
+                'patient_id': patient_id,
+                'event_type': 'therapist_changed' if mode == 'unassign' else 'cancelled',
+                'old_therapist_id': old_tid,
+                'new_therapist_id': False,
+                'old_start': start_dt,
+                'new_start': start_dt,
+                'old_state': app.attendance_state,
+                'new_state': 'unassigned' if mode == 'unassign' else 'deleted',
+                'reason': full_reason,
+            })
+
+        if mode == 'unassign':
+            app.write({
+                'therapist_id': False,
+                'removal_reason': reason_code,
+            })
+            app.message_post(body=_(
+                "<b>Unassigned from %s:</b> Reason — <b>%s</b>"
+            ) % (old_tname, full_reason))
+            return {
+                'status': 'success',
+                'message': _("%s moved to UNASSIGNED (%s).") % (patient_name, reason_label),
+            }
+
+        app.message_post(body=_(
+            "<b>Removed from Slotter:</b> Reason — <b>%s</b>"
+        ) % full_reason)
+        app.unlink()
+        return {
+            'status': 'success',
+            'message': _("%s removed from slotter (%s).") % (patient_name, reason_label),
+        }
+
+    @api.model
+    def action_resolve_yesterday_noshow(self, app_id, noshow_type):
+        """Marks yesterday's unresolved session as Patient No-Show or Therapist No-Show."""
+        app = self.browse(int(app_id))
+        if not app.exists():
+            return {'status': 'warning', 'message': _('Appointment not found.')}
+
+        if noshow_type not in ('patient_no_show', 'therapist_no_show'):
+            raise ValidationError(_("Select either Patient No-Show or Therapist No-Show."))
+
+        is_patient = (noshow_type == 'patient_no_show')
+        reason_code = 'patient_not_came' if is_patient else 'uninformed_absenteeism_therapist'
+        label = 'Patient No-Show' if is_patient else 'Therapist No-Show'
+
+        if 'clinic.schedule.change.log' in self.env:
+            self.env['clinic.schedule.change.log'].sudo().create({
+                'appointment_id': app.id,
+                'clinic_id': app.clinic_id.id,
+                'patient_id': app.patient_id.id if app.patient_id else False,
+                'event_type': 'status_changed',
+                'old_therapist_id': app.therapist_id.id if app.therapist_id else False,
+                'new_therapist_id': app.therapist_id.id if app.therapist_id else False,
+                'old_start': app.start_datetime,
+                'new_start': app.start_datetime,
+                'old_state': app.attendance_state,
+                'new_state': 'no_show',
+                'reason': f"{label} (Previous Day Review)",
+            })
+
+        app.with_context(bypass_past_date_resolution=True).write({
+            'attendance_state': 'no_show',
+            'removal_reason': reason_code,
+        })
+        app.message_post(body=_(
+            "<b>Previous Day Unresolved Review:</b> Marked as <b>%s</b> by %s."
+        ) % (label, self.env.user.name))
+
+        return {
+            'status': 'success',
+            'message': _("%s marked as %s.") % (app.patient_id.name or 'Patient', label),
+        }
+
     def action_send_test_notification(self):
         """ Manual trigger: Stages message and processes outbox immediately for instant feedback """
         self.ensure_one()
@@ -1135,7 +1308,8 @@ class ClinicScheduleAppointment(models.Model):
                 # Matches either their active enrollment OR their primary clinic profile
                 eligible_patients = self.env['clinic.patient'].search([
                     '|', ('id', 'in', enrolled_patient_ids), ('clinic_id', '=', record.clinic_id.id),
-                    ('remaining_sessions', '>', 0)
+                    ('remaining_sessions', '>', 0),
+                    ('patient_status', '=', 'active')
                 ])
 
                 if record.start_datetime:
@@ -1282,6 +1456,18 @@ class ClinicScheduleAppointment(models.Model):
                             record.patient_id.name)
                     )
 
+    @api.constrains('patient_id', 'slot_type')
+    def _check_patient_active_status(self):
+        for record in self:
+            if record.slot_type == 'patient' and record.patient_id and record.patient_id.patient_status != 'active':
+                status_lbl = dict(record.patient_id._fields['patient_status'].selection).get(
+                    record.patient_id.patient_status, record.patient_id.patient_status
+                )
+                raise ValidationError(_(
+                    "Patient Status Blocked: %s is currently marked as '%s'. "
+                    "Please change the patient's status to 'On Therapy' (Active) before adding them to the slotter."
+                ) % (record.patient_id.name, status_lbl))
+
     @api.constrains('patient_id', 'therapist_id', 'slot_type')
     def _check_gender_compliance(self):
         for record in self:
@@ -1343,6 +1529,8 @@ class ClinicScheduleAppointment(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        _vlist = vals_list if isinstance(vals_list, list) else [vals_list]
+        self._enforce_live_ist_and_unresolved_gate(_vlist, is_create=True)
         # Only cron jobs and background syncs get a system bypass
         sys_bypass = self.env.su or self.env.context.get('bypass_matrix_lock')
 
@@ -1367,7 +1555,7 @@ class ClinicScheduleAppointment(models.Model):
 
     @api.model
     def get_allotable_therapists(self, clinic_id, target_date, displayed_therapist_ids=None):
-        domain = [('active', '=', True), ('state', '=', 'active')]
+        domain = [('active', '=', True), ('state', '=', 'active'), ('vendor_id', '!=', 'SELF')]
         if displayed_therapist_ids:
             domain.append(('id', 'not in', displayed_therapist_ids))
 
@@ -1520,7 +1708,7 @@ class ClinicScheduleAppointment(models.Model):
                 user.op_fund_ho_managed_clinic_ids.ids)
             clinic_domain = [('id', 'in', list(allowed_ids))]
 
-        clinics_records = self.env["clinic.clinic"].sudo().search_read(clinic_domain, ["id", "name", "region_id"])
+        clinics_records = self.env["clinic.clinic"].sudo().search_read(clinic_domain, ["id", "name", "region_id"], order="name asc")
 
         region_domain = []
         if not is_manager and clinics_records:
@@ -1563,7 +1751,7 @@ class ClinicScheduleAppointment(models.Model):
 
         scheduled_therapist_ids = appointments_raw.mapped('therapist_id').ids
         today_obj = fields.Date.context_today(self)
-        base_domain = [("active", "=", True)]
+        base_domain = [("active", "=", True), ("vendor_id", "!=", "SELF")]
         pulled_ids = pulled_therapist_ids or []
 
         if target_date_obj > today_obj:
@@ -1599,7 +1787,7 @@ class ClinicScheduleAppointment(models.Model):
                 user.op_fund_ho_managed_clinic_ids.ids)
             clinic_domain = [('id', 'in', list(allowed_ids))]
 
-        clinics_records = self.env["clinic.clinic"].sudo().search_read(clinic_domain, ["id", "name", "region_id"])
+        clinics_records = self.env["clinic.clinic"].sudo().search_read(clinic_domain, ["id", "name", "region_id"], order="name asc")
 
         region_domain = []
         if not is_manager and clinics_records:
@@ -1646,7 +1834,7 @@ class ClinicScheduleAppointment(models.Model):
         scheduled_therapist_ids = appointments_raw.mapped('therapist_id').ids
         target_date_obj = fields.Date.from_string(target_date)
         today_obj = fields.Date.context_today(self)
-        base_domain = [("active", "=", True)]
+        base_domain = [("active", "=", True), ("vendor_id", "!=", "SELF")]
         pulled_ids = pulled_therapist_ids or []
 
         target_date_obj = fields.Date.from_string(target_date)
@@ -1669,7 +1857,7 @@ class ClinicScheduleAppointment(models.Model):
                 ("allowed_branch_ids", "in", clinic_id)
             ]
 
-        assigned_therapists = self.env["clinic.therapist"].sudo().search(base_domain + matrix_condition)
+        assigned_therapists = self.env["clinic.therapist"].sudo().search(base_domain + matrix_condition).filtered(lambda t: (t.vendor_id or "").upper() != "SELF" and (t.name or "").strip().lower() != "self")
 
         # ==========================================
         # 3. CROSS-CLINIC APPOINTMENTS (Sudo Bypass)
@@ -1686,7 +1874,7 @@ class ClinicScheduleAppointment(models.Model):
 
         # ... (Therapist array building logic remains unchanged here) ...
         therapists = []
-        unassigned_apps = appointments_raw.filtered(lambda a: not a.therapist_id)
+        unassigned_apps = appointments_raw.filtered(lambda a: not a.therapist_id and a.attendance_state != 'no_show')
         if unassigned_apps:
             therapists.append({
                 'id': 0, 'name': '  UNASSIGNED / ACTION REQUIRED', 'designation': 'unassigned',
@@ -1901,6 +2089,7 @@ class ClinicScheduleAppointment(models.Model):
 
         total_eligible_patients = set(self.env['clinic.patient'].sudo().search([
             ('remaining_sessions', '>', 0),
+            ('patient_status', '=', 'active'),
             '|', ('id', 'in', enrolled_patient_ids), ('clinic_id', '=', clinic_id)
         ]).ids)
 
@@ -1979,8 +2168,33 @@ class ClinicScheduleAppointment(models.Model):
                 ('is_locked', '=', True)
             ]))
 
+        local_tz_m = pytz.timezone(user.tz or 'Asia/Kolkata')
+        y_date_obj = datetime.now(local_tz_m).date() - timedelta(days=1)
+        y_start_utc = local_tz_m.localize(datetime.combine(y_date_obj, time(0, 0, 0))).astimezone(pytz.utc).replace(tzinfo=None)
+        y_end_utc = local_tz_m.localize(datetime.combine(y_date_obj, time(23, 59, 59))).astimezone(pytz.utc).replace(tzinfo=None)
+        y_unresolved_raw = self.search([
+            ("clinic_id", "=", clinic_id),
+            ("slot_type", "=", "patient"),
+            ("start_datetime", ">=", y_start_utc),
+            ("start_datetime", "<=", y_end_utc),
+            ("attendance_state", "in", ["scheduled", "in_progress"]),
+        ], order="start_datetime asc")
+        yesterday_unresolved = []
+        for ya in y_unresolved_raw:
+            s_loc = fields.Datetime.context_timestamp(self, ya.start_datetime).strftime('%I:%M %p') if ya.start_datetime else ''
+            e_loc = fields.Datetime.context_timestamp(self, ya.end_datetime).strftime('%I:%M %p') if ya.end_datetime else ''
+            yesterday_unresolved.append({
+                'id': ya.id,
+                'patient_name': ya.patient_id.name if ya.patient_id else 'Unknown Patient',
+                'therapist_name': ya.therapist_id.name if ya.therapist_id else 'Unassigned',
+                'time_range': f"{s_loc} - {e_loc}" if s_loc and e_loc else s_loc,
+                'date_label': y_date_obj.strftime('%d %b %Y'),
+                'selected_reason': '',
+            })
+
         return {
             'is_locked': is_date_locked,
+            'yesterday_unresolved': yesterday_unresolved,
             'therapists': therapists,
             'appointments': formatted_appointments,
             'pending_requests': pending_requests,
@@ -2040,12 +2254,12 @@ class ClinicScheduleAppointment(models.Model):
         daily_states = self.env['clinic.therapist.daily.state'].search([('target_date', '=', target_date)])
         absent_staff_ids = [s.therapist_id.id for s in daily_states if s.action_type in ['no_show', 'wo', 'leave']]
         assigned_staff = self.env['clinic.therapist'].search(
-            [('active', '=', True), '|', ('allowed_branch_ids', 'in', clinic_id), ('is_buffer', '=', True)])
+            [('active', '=', True), ('vendor_id', '!=', 'SELF'), '|', ('allowed_branch_ids', 'in', clinic_id), ('is_buffer', '=', True)])
 
         active_capacity_staff = assigned_staff.filtered(lambda t: t.id not in absent_staff_ids and not t.is_buffer)
         booked_t_ids = patient_apps.mapped('therapist_id.id')
         free_staff = active_capacity_staff.filtered(lambda t: t.id not in booked_t_ids)
-        eligible_patient_ids = set(self.env['clinic.patient'].search([('remaining_sessions', '>', 0)]).ids)
+        eligible_patient_ids = set(self.env['clinic.patient'].search([('remaining_sessions', '>', 0), ('patient_status', '=', 'active')]).ids)
         unallotted_count = len(
             eligible_patient_ids - set(patient_apps.filtered(lambda a: a.therapist_id).mapped('patient_id.id')))
 
@@ -2085,7 +2299,7 @@ class ClinicScheduleAppointment(models.Model):
 
         # Prefetch to prevent lazy loading inside loops
         therapist_records = self.env['clinic.therapist'].sudo().search(
-            [('active', '=', True), ('is_buffer', '=', False)])
+            [('active', '=', True), ('is_buffer', '=', False), ('vendor_id', '!=', 'SELF')])
 
         clinic_active_floaters = {}
         if target_date:
@@ -2222,6 +2436,7 @@ class ClinicScheduleAppointment(models.Model):
 
         eligible_patients = self.env['clinic.patient'].sudo().search([
             ('remaining_sessions', '>', 0),
+            ('patient_status', '=', 'active'),
             '|', ('id', 'in', enrolled_patient_ids), ('clinic_id', '=', int(clinic_id))
         ])
 

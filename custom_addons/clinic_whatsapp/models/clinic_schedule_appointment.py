@@ -532,7 +532,7 @@ class ClinicScheduleAppointment(models.Model):
             patient = enr.patient_id
             if not patient or patient.id in scheduled_pids or patient.id in notified_pids:
                 continue
-            if (enr.total_sessions - (enr.used_sessions or 0)) <= 0:
+            if getattr(patient, 'patient_status', 'active') != 'active' or (enr.total_sessions - (enr.used_sessions or 0)) <= 0:
                 continue
             phone = (
                 getattr(patient, 'phone', False)
