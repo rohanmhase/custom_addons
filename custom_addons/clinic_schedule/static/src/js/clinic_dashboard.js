@@ -84,6 +84,8 @@ export class ClinicMatrixDashboard extends Component {
             batchClinicsData: [],
             batchIsLoading: false,
             yesterdayUnresolved: [],
+            isYesterdayModalOpen: false,
+            yesterdayBusyId: null,
             isRemovalReasonModalOpen: false,
             removalTargetAppId: null,
             removalTargetPatientName: "",
@@ -673,17 +675,32 @@ export class ClinicMatrixDashboard extends Component {
         }
     }
 
+    openYesterdayModal() {
+        this.state.isYesterdayModalOpen = true;
+    }
+
+    closeYesterdayModal() {
+        this.state.isYesterdayModalOpen = false;
+    }
+
     async resolveYesterdayNoShow(appId, noshowType) {
-        if (!appId || !noshowType) return;
+        if (!appId || !noshowType || this.state.yesterdayBusyId === appId) return;
+        this.state.yesterdayBusyId = appId;
         try {
             const res = await this.orm.call("clinic.schedule.appointment", "action_resolve_yesterday_noshow", [
                 appId,
                 noshowType,
             ]);
+            this.state.yesterdayUnresolved = (this.state.yesterdayUnresolved || []).filter((item) => item.id !== appId);
             this.notificationService.add(res.message, {type: res.status || "success"});
-            await this.refreshGrid();
+            if (this.state.yesterdayUnresolved.length === 0) {
+                this.state.isYesterdayModalOpen = false;
+                await this.refreshGrid();
+            }
         } catch (error) {
             console.error(error);
+        } finally {
+            this.state.yesterdayBusyId = null;
         }
     }
 
