@@ -79,8 +79,15 @@ class Patient(models.Model):
         ('converted', 'Enrolled'),
         ('not_converted', 'Not Enrolled'),
         ('not_applicable', 'Not Applicable'),
+        ('left_without_consultation', 'Left Without Consultation'),
     ], string="Treatment Status", tracking=True)
 
+    left_without_consultation_reasons = fields.Selection([
+        ('only_enquiry', 'Only Enquiry'),
+        ('long_waiting_time', 'Long Waiting Time'),
+        ('financial_reasons', 'Financial Reasons'),
+        ('unwilling_to_fill_the_consent_form', 'Unwilling To Fill The Consent Form'),
+    ], string="Left Without Consultation Reasons", tracking=True)
     not_converted_reasons = fields.Selection([
         ('cost_issue', 'Cost Issue'),
         ('wants_time_to_think', 'Wants Time to Think'),
@@ -202,16 +209,24 @@ class Patient(models.Model):
                 record.not_converted_reasons = False
                 record.not_applicable_reasons = False
                 record.other_reason = False
+                record.left_without_consultation_reasons = False
 
             elif record.treatment_status == 'not_converted':
                 # Wipe the medical reasons and custom text box
                 record.not_applicable_reasons = False
                 record.other_reason = False
+                record.left_without_consultation_reasons = False
 
             elif record.treatment_status == 'not_applicable':
                 # Wipe the sales reasons and custom text box
                 record.not_converted_reasons = False
                 record.other_reason = False
+                record.left_without_consultation_reasons = False
+
+            elif record.treatment_status == 'left_without_consultation':
+                record.not_applicable_reasons = False
+                record.other_reason = False
+                record.not_converted_reasons = False
 
     _sql_constraints = [
         # ('unique_phone', 'unique(phone)', '⚠️ This phone number is already registered!'), # Prevent creating records for same registered phone numbers
