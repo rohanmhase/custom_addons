@@ -216,6 +216,8 @@
                                required="1"/>
                         <field name="not_applicable_reasons" invisible="treatment_status != 'not_applicable'"
                                required="1"/>
+                        <field name="left_without_consultation_reasons" invisible="treatment_status != 'left_without_consultation'"
+                               required="1"/>
                         <field name="other_reason"
                                invisible="not_converted_reasons != 'others' and not_applicable_reasons != 'others'"
                                required="1"/>
