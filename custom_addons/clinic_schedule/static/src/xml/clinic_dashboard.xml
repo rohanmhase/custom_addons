@@ -279,34 +279,22 @@
                     .click-cell:hover .matrix-empty-slot { opacity: 1; background-color: rgba(25, 135, 84, 0.06); }
                     .click-cell:hover .matrix-empty-slot .book-label { display: inline; }
                 </style>
-                            <!-- PREVIOUS DAY UNRESOLVED THERAPIES PANEL -->
+                            <!-- COMPACT PREVIOUS DAY UNRESOLVED STRIP -->
             <t t-if="state.activeTab === 'matrix' and state.yesterdayUnresolved and state.yesterdayUnresolved.length > 0">
-                <div class="alert alert-warning border border-warning shadow-sm mb-3 p-2 bg-warning-subtle">
-                    <div class="d-flex justify-content-between align-items-center mb-2 px-1">
-                        <div class="fw-bold text-dark" style="font-size: 0.85rem;">
-                            <i class="fa fa-exclamation-triangle text-danger me-1"/>
-                            Previous Day Unresolved Therapies (<t t-esc="state.yesterdayUnresolved[0].date_label"/>) —
-                            <span class="badge bg-danger ms-1"><t t-esc="state.yesterdayUnresolved.length"/> Pending</span>
-                        </div>
-                        <small class="text-muted fw-semibold">Select Patient No-Show or Therapist No-Show to close yesterday's open slots</small>
+                <div class="d-flex align-items-center justify-content-between px-3 py-1 mb-2 rounded-2 border border-warning bg-warning-subtle shadow-sm"
+                     style="font-size: 0.8rem;">
+                    <div class="d-flex align-items-center gap-2 text-dark">
+                        <i class="fa fa-exclamation-triangle text-danger"/>
+                        <span class="fw-bold">Previous Day Unresolved (<t t-esc="state.yesterdayUnresolved[0].date_label"/>):</span>
+                        <span class="badge rounded-pill bg-danger"><t t-esc="state.yesterdayUnresolved.length"/> Pending</span>
+                        <span class="text-muted d-none d-md-inline">Close yesterday's open slots before creating new appointments.</span>
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <t t-foreach="state.yesterdayUnresolved" t-as="y_app" t-key="y_app.id">
-                            <div class="d-flex align-items-center gap-2 bg-white border border-warning rounded px-2 py-1 shadow-sm" style="font-size: 0.8rem;">
-                                <div>
-                                    <span class="fw-bold text-dark"><t t-esc="y_app.patient_name"/></span>
-                                    <span class="text-muted ms-1">(<t t-esc="y_app.time_range"/> · <t t-esc="y_app.therapist_name"/>)</span>
-                                </div>
-                                <select class="form-select form-select-sm border-danger fw-semibold"
-                                        style="width: auto; font-size: 0.76rem;"
-                                        t-on-change="(ev) => this.resolveYesterdayNoShow(y_app.id, ev.target.value)">
-                                    <option value="">Select Reason...</option>
-                                    <option value="patient_no_show">Patient No-Show</option>
-                                    <option value="therapist_no_show">Therapist No-Show</option>
-                                </select>
-                            </div>
-                        </t>
-                    </div>
+                    <button type="button"
+                            class="btn btn-sm btn-warning fw-bold text-dark py-0 px-2 border border-dark-subtle"
+                            style="font-size: 0.76rem;"
+                            t-on-click="() => this.openYesterdayModal()">
+                        Review &amp; Close (<t t-esc="state.yesterdayUnresolved.length"/>)
+                    </button>
                 </div>
             </t>
 
@@ -1801,5 +1789,67 @@
                 </div>
             </div>
         </t>
+
+        <!-- PREVIOUS DAY UNRESOLVED CLOSURE MODAL (LAZY RENDERED) -->
+        <t t-if="state.isYesterdayModalOpen and state.yesterdayUnresolved and state.yesterdayUnresolved.length > 0">
+            <div class="modal d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;">
+                <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                    <div class="modal-content border-0 shadow-lg">
+                        <div class="modal-header bg-warning-subtle border-bottom border-warning py-2 px-3">
+                            <h6 class="modal-title fw-bold text-dark m-0">
+                                <i class="fa fa-exclamation-triangle text-danger me-2"/>
+                                Unresolved Therapies — <t t-esc="state.yesterdayUnresolved[0].date_label"/>
+                                <span class="badge bg-danger ms-2"><t t-esc="state.yesterdayUnresolved.length"/> Remaining</span>
+                            </h6>
+                            <button type="button" class="btn-close" t-on-click="() => this.closeYesterdayModal()"/>
+                        </div>
+                        <div class="modal-body p-0">
+                            <table class="table table-sm table-hover align-middle m-0" style="font-size: 0.82rem;">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th class="ps-3">Patient</th>
+                                        <th>Time Slot</th>
+                                        <th>Therapist</th>
+                                        <th class="text-end pe-3">Mark Closure Reason</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="state.yesterdayUnresolved" t-as="y_app" t-key="y_app.id">
+                                        <tr>
+                                            <td class="ps-3 fw-bold text-dark"><t t-esc="y_app.patient_name"/></td>
+                                            <td class="text-muted text-nowrap"><t t-esc="y_app.time_range"/></td>
+                                            <td><t t-esc="y_app.therapist_name"/></td>
+                                            <td class="text-end pe-3 text-nowrap">
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <button type="button"
+                                                            class="btn btn-outline-danger fw-semibold"
+                                                            t-att-disabled="state.yesterdayBusyId === y_app.id"
+                                                            t-on-click="() => this.resolveYesterdayNoShow(y_app.id, 'patient_no_show')">
+                                                        Patient No-Show
+                                                    </button>
+                                                    <button type="button"
+                                                            class="btn btn-outline-secondary fw-semibold"
+                                                            t-att-disabled="state.yesterdayBusyId === y_app.id"
+                                                            t-on-click="() => this.resolveYesterdayNoShow(y_app.id, 'therapist_no_show')">
+                                                        Therapist No-Show
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
+                            <small class="text-muted">All pending slots must be closed to unlock new slot booking.</small>
+                            <button type="button" class="btn btn-sm btn-secondary fw-semibold" t-on-click="() => this.closeYesterdayModal()">
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+
     </t> <!-- Close t-name="clinic_schedule.ClinicMatrixDashboardTemplate" here -->
 </templates>
