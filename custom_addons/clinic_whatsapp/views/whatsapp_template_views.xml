@@ -11,7 +11,7 @@
                 <field name="sender_phone_id" string="Sender Line"/>
                 <field name="dispatch_timing" widget="badge"/>
                 <field name="auto_send_on_post" widget="boolean_toggle" string="Auto-Send"/>
-                <field name="action_server_id" widget="boolean" string="Action Menu Active"/>
+                <field name="action_server_id" string="Action Menu" optional="show"/>
                 <field name="active" widget="boolean_toggle"/>
             </tree>
         </field>
