@@ -279,7 +279,38 @@
                     .click-cell:hover .matrix-empty-slot { opacity: 1; background-color: rgba(25, 135, 84, 0.06); }
                     .click-cell:hover .matrix-empty-slot .book-label { display: inline; }
                 </style>
-                <div class="card flex-grow-1 p-0 shadow-sm border-0 bg-white"
+                            <!-- PREVIOUS DAY UNRESOLVED THERAPIES PANEL -->
+            <t t-if="state.activeTab === 'matrix' and state.yesterdayUnresolved and state.yesterdayUnresolved.length > 0">
+                <div class="alert alert-warning border border-warning shadow-sm mb-3 p-2 bg-warning-subtle">
+                    <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                        <div class="fw-bold text-dark" style="font-size: 0.85rem;">
+                            <i class="fa fa-exclamation-triangle text-danger me-1"/>
+                            Previous Day Unresolved Therapies (<t t-esc="state.yesterdayUnresolved[0].date_label"/>) —
+                            <span class="badge bg-danger ms-1"><t t-esc="state.yesterdayUnresolved.length"/> Pending</span>
+                        </div>
+                        <small class="text-muted fw-semibold">Select Patient No-Show or Therapist No-Show to close yesterday's open slots</small>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <t t-foreach="state.yesterdayUnresolved" t-as="y_app" t-key="y_app.id">
+                            <div class="d-flex align-items-center gap-2 bg-white border border-warning rounded px-2 py-1 shadow-sm" style="font-size: 0.8rem;">
+                                <div>
+                                    <span class="fw-bold text-dark"><t t-esc="y_app.patient_name"/></span>
+                                    <span class="text-muted ms-1">(<t t-esc="y_app.time_range"/> · <t t-esc="y_app.therapist_name"/>)</span>
+                                </div>
+                                <select class="form-select form-select-sm border-danger fw-semibold"
+                                        style="width: auto; font-size: 0.76rem;"
+                                        t-on-change="(ev) => this.resolveYesterdayNoShow(y_app.id, ev.target.value)">
+                                    <option value="">Select Reason...</option>
+                                    <option value="patient_no_show">Patient No-Show</option>
+                                    <option value="therapist_no_show">Therapist No-Show</option>
+                                </select>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+            </t>
+
+            <div class="card flex-grow-1 p-0 shadow-sm border-0 bg-white"
                      style="min-height: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; will-change: scroll-position;">
                     <table class="table table-bordered align-middle m-0" style="width: max-content; min-width: 100%; border-collapse: collapse; border-color: #cbd5e1;">
                         <thead t-attf-class="position-sticky top-0 shadow-sm #{isToday ? '' : 'bg-light'}"
@@ -808,21 +839,6 @@
                                 <t t-esc="formatHourLabel(state.selectedAppointment.slot_key)"/>
                                 <span class="text-uppercase ms-1"><t t-esc="state.selectedAppointment.slot_label"/></span>
                             </p>
-                            <t t-if="state.selectedAppointment.slot_type === 'patient'">
-                                <div class="alert alert-warning p-2 mb-2 text-start shadow-sm border-warning"
-                                     style="font-size: 0.75rem; line-height: 1.2;">
-                                    <i class="fa fa-flask me-1 text-warning-darker"></i>
-                                    <strong>Engati Link:</strong>
-                                    WhatsApp Integration is pending active API
-                                    credentials.
-                                </div>
-                                <button class="btn btn-secondary w-100 fw-bold py-2 mb-3 text-white shadow-sm border"
-                                        t-on-click="() => this.triggerQuickAction('action_send_test_notification')">
-                                    <i class="fa fa-paper-plane me-1"/>
-                                    Fire Sandbox Message
-                                </button>
-                                <div class="border-top mb-3"></div>
-                            </t>
                             <div class="d-grid gap-2">
                                 <button class="btn btn-success fw-bold py-2"
                                         t-on-click="() => this.triggerQuickAction('action_mark_completed')">
@@ -1494,6 +1510,65 @@
                 </div>
             </div>
         </t>
+                <!-- REMOVAL / UNASSIGN REASON MODAL -->
+        <t t-if="state.isRemovalReasonModalOpen">
+            <div class="modal-backdrop fade show" style="z-index: 1080; background-color: rgba(0,0,0,0.6);"
+                 t-on-click="() => this.closeRemovalReasonModal()"></div>
+            <div class="modal fade show d-block" tabindex="-1" style="z-index: 1090;">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content shadow-lg border-0 rounded-3">
+                        <div class="modal-header bg-warning-subtle border-bottom py-2 px-3">
+                            <h5 class="modal-title fw-bold text-dark">
+                                <i class="fa fa-question-circle text-danger me-2"/>
+                                Remove / Unassign Slot — <t t-esc="state.removalTargetPatientName"/>
+                            </h5>
+                            <button type="button" class="btn-close" t-on-click="() => this.closeRemovalReasonModal()"></button>
+                        </div>
+                        <div class="modal-body p-3">
+                            <div class="mb-3" t-if="state.removalTargetIsPatient">
+                                <label class="form-label fw-bold small text-muted mb-1">Action</label>
+                                <div class="d-flex gap-2">
+                                    <button type="button"
+                                            t-attf-class="btn btn-sm flex-grow-1 fw-bold #{state.removalMode === 'unassign' ? 'btn-warning text-dark' : 'btn-outline-secondary'}"
+                                            t-on-click="() => state.removalMode = 'unassign'">
+                                        <i class="fa fa-user-times me-1"/> Move to Unassigned
+                                    </button>
+                                    <button type="button"
+                                            t-attf-class="btn btn-sm flex-grow-1 fw-bold #{state.removalMode === 'delete' ? 'btn-danger' : 'btn-outline-secondary'}"
+                                            t-on-click="() => state.removalMode = 'delete'">
+                                        <i class="fa fa-trash me-1"/> Delete from Slotter
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small text-dark mb-1">
+                                    Select Reason <span class="text-danger">*</span>
+                                </label>
+                                <select class="form-select border-primary fw-semibold" t-model="state.removalReasonCode">
+                                    <option value="">-- Choose Operational Reason --</option>
+                                    <t t-foreach="removalReasonOptions" t-as="opt" t-key="opt.code">
+                                        <option t-att-value="opt.code"><t t-esc="opt.label"/></option>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="mb-1">
+                                <label class="form-label fw-bold small text-muted mb-1">Additional Remarks (Optional)</label>
+                                <input type="text" class="form-control form-control-sm"
+                                       placeholder="Add brief context if needed..."
+                                       t-model="state.removalReasonNotes"/>
+                            </div>
+                        </div>
+                        <div class="modal-footer border-top py-2 px-3 bg-light">
+                            <button type="button" class="btn btn-outline-secondary fw-bold"
+                                    t-on-click="() => this.closeRemovalReasonModal()">Cancel</button>
+                            <button type="button" class="btn btn-danger fw-bold shadow-sm"
+                                    t-on-click="() => this.confirmRemovalWithReason()">Confirm &amp; Apply</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+
         <!-- TODAY PREVIEW MODAL -->
         <t t-if="state.isTodayPreviewOpen and state.todayPreviewData">
             <div class="modal-backdrop fade show" style="z-index: 1060; background-color: rgba(0,0,0,0.6);"

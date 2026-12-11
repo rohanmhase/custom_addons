@@ -83,6 +83,14 @@ export class ClinicMatrixDashboard extends Component {
             batchSelectedClinicIds: [],
             batchClinicsData: [],
             batchIsLoading: false,
+            yesterdayUnresolved: [],
+            isRemovalReasonModalOpen: false,
+            removalTargetAppId: null,
+            removalTargetPatientName: "",
+            removalTargetIsPatient: true,
+            removalMode: "delete",
+            removalReasonCode: "",
+            removalReasonNotes: "",
         });
 
         onWillStart(async () => {
@@ -233,6 +241,7 @@ export class ClinicMatrixDashboard extends Component {
 
         this.state.clinics = data.clinics || [];
         this.state.regions = data.regions || [];
+        this.state.yesterdayUnresolved = data.yesterday_unresolved || [];
         this.state.therapists = data.therapists || [];
         this.state.appointments = data.appointments || [];
         this.state.pendingRequests = data.pending_requests || [];
@@ -573,6 +582,38 @@ export class ClinicMatrixDashboard extends Component {
         await this.refreshGrid();
     }
 
+    get removalReasonOptions() {
+        return [
+            {code: "slot_arrangement_issue", label: "Slot Arrangement Issue"},
+            {code: "manpower_therapist_unavailable", label: "Manpower Issue/Therapist Unavailable"},
+            {code: "patient_not_came", label: "Patient Not Came"},
+            {code: "no_therapy_cancelled", label: "No Therapy Cancelled"},
+            {code: "other", label: "Other"},
+            {code: "patient_requested_reschedule", label: "Patient Requested Reschedule"},
+            {code: "therapist_travel_issue", label: "Therapist Travel / Transportation Issue"},
+            {code: "patient_travel_issue", label: "Patient Travel / Transportation Issue"},
+            {code: "uninformed_absenteeism_therapist", label: "Uninformed Absenteeism (Therapist)"},
+        ];
+    }
+
+    openRemovalReasonModal(appObj, defaultMode = "delete") {
+        this.state.removalTargetAppId = appObj.id;
+        this.state.removalTargetPatientName = appObj.patient_name || appObj.slot_label || "Slot";
+        this.state.removalTargetIsPatient = (appObj.slot_type === "patient");
+        this.state.removalMode = (appObj.slot_type === "patient" && appObj.therapist_id) ? defaultMode : "delete";
+        this.state.removalReasonCode = "";
+        this.state.removalReasonNotes = "";
+        this.state.isRemovalReasonModalOpen = true;
+    }
+
+    closeRemovalReasonModal() {
+        this.state.isRemovalReasonModalOpen = false;
+        this.state.removalTargetAppId = null;
+        this.state.removalTargetPatientName = "";
+        this.state.removalReasonCode = "";
+        this.state.removalReasonNotes = "";
+    }
+
     async quickRemoveSlot(ev, appId, currentTherapistId) {
         ev.stopPropagation();
         if (this.state.slotsLocked) {
@@ -580,6 +621,11 @@ export class ClinicMatrixDashboard extends Component {
             return;
         }
         if (!appId) return;
+        const appObj = this.state.appointments.find(a => a.id === appId) || {id: appId, slot_type: "patient", therapist_id: currentTherapistId};
+        if (appObj.slot_type === "patient") {
+            this.openRemovalReasonModal(appObj, "delete");
+            return;
+        }
         try {
             await this.orm.unlink("clinic.schedule.appointment", [appId]);
             this.notificationService.add("Slot successfully deleted from the board.", {type: "success"});
@@ -595,10 +641,50 @@ export class ClinicMatrixDashboard extends Component {
             return;
         }
         if (!this.state.selectedAppointment) return;
-        await this.orm.unlink("clinic.schedule.appointment", [this.state.selectedAppointment.id]);
+        const appObj = {...this.state.selectedAppointment};
         this.closeActionModal();
+        if (appObj.slot_type === "patient") {
+            this.openRemovalReasonModal(appObj, "unassign");
+            return;
+        }
+        await this.orm.unlink("clinic.schedule.appointment", [appObj.id]);
         this.notificationService.add("Slot successfully deleted from the board.", {type: "success"});
         await this.refreshGrid();
+    }
+
+    async confirmRemovalWithReason() {
+        if (!this.state.removalTargetAppId) return;
+        if (!this.state.removalReasonCode) {
+            this.notificationService.add("Please select a reason first.", {type: "warning"});
+            return;
+        }
+        try {
+            const res = await this.orm.call("clinic.schedule.appointment", "action_remove_or_unassign_with_reason", [
+                this.state.removalTargetAppId,
+                this.state.removalMode,
+                this.state.removalReasonCode,
+                this.state.removalReasonNotes || "",
+            ]);
+            this.notificationService.add(res.message, {type: res.status || "success"});
+            this.closeRemovalReasonModal();
+            await this.refreshGrid();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    async resolveYesterdayNoShow(appId, noshowType) {
+        if (!appId || !noshowType) return;
+        try {
+            const res = await this.orm.call("clinic.schedule.appointment", "action_resolve_yesterday_noshow", [
+                appId,
+                noshowType,
+            ]);
+            this.notificationService.add(res.message, {type: res.status || "success"});
+            await this.refreshGrid();
+        } catch (error) {
+            console.error(error);
+        }
     }
 
     async reassignSlot(newTherapistIdRaw) {
