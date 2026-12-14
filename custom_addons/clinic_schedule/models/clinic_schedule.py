@@ -522,6 +522,7 @@ class ClinicScheduleAppointment(models.Model):
         yesterday_sessions = self.search([
             ('clinic_id', '=', clinic_id),
             ('slot_type', '=', 'patient'),
+            ('visit_type', '!=', 'self'),
             ('attendance_state', '=', 'completed'),
             ('start_datetime', '>=', y_start),
             ('start_datetime', '<=', y_end)
@@ -552,6 +553,12 @@ class ClinicScheduleAppointment(models.Model):
         new_apps_vals = []
 
         for old_app in yesterday_sessions:
+            if getattr(old_app, 'visit_type', None) == 'self':
+                continue
+            if getattr(old_app, 'patient_id', False):
+                old_app.patient_id.sudo()._compute_active_enrollment_id()
+                if old_app.patient_id.active_enrollment_id and old_app.patient_id.active_enrollment_id.enrollment_type == 'self':
+                    continue
             if not old_app.patient_id or old_app.patient_id.id in today_patient_ids: continue
             if old_app.patient_id.patient_status != 'active' or old_app.patient_id.remaining_sessions <= 0: continue
 
