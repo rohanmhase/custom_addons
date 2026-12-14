@@ -236,7 +236,9 @@ class ClinicPatientSticky(models.Model):
                         or not enr.active
                         or enr.payment_state != 'paid'
                         or enr.state != 'active'
+                or enr.enrollment_type == 'self'
                         or enr.clinic_id.id != app.clinic_id.id
+                        or enr.enrollment_type == 'self'
                         or ((enr.total_sessions or 0) - (enr.used_sessions or 0)) <= 0
                     ):
                         continue
@@ -418,6 +420,9 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
         patient = self.env['clinic.patient'].sudo().browse(int(patient_id))
         clinic = self.env['clinic.clinic'].sudo().browse(int(clinic_id))
         if not patient.exists() or not clinic.exists():
+            return []
+        patient._compute_active_enrollment_id()
+        if patient.active_enrollment_id and patient.active_enrollment_id.enrollment_type == 'self':
             return []
 
         local_tz = pytz.timezone('Asia/Kolkata')
@@ -620,6 +625,8 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
 class PatientEnrollmentAutoSlot(models.Model):
     _inherit = 'patient.enrollment'
 
+    remaining_sessions = fields.Integer(string='Remaining Sessions', compute='_compute_remaining_sessions')
+
     @api.depends('total_sessions', 'used_sessions')
     def _compute_remaining_sessions(self):
         for rec in self:
@@ -791,6 +798,7 @@ class PatientEnrollmentAutoSlot(models.Model):
                 and active_enr.active
                 and active_enr.payment_state == 'paid'
                 and active_enr.state == 'active'
+                and active_enr.enrollment_type != 'self'
                 and ((active_enr.total_sessions or 0) - (active_enr.used_sessions or 0)) > 0
                 and active_enr._is_date_matching_slotting_days(target_date)
             )
@@ -826,6 +834,8 @@ class PatientEnrollmentAutoSlot(models.Model):
             if not active_enr or active_enr.id != rec.id:
                 continue
             if not active_enr.active or active_enr.payment_state != 'paid' or active_enr.state != 'active':
+                continue
+            if active_enr.enrollment_type == 'self':
                 continue
             if not active_enr.clinic_id or patient.patient_status != 'active':
                 continue
@@ -918,7 +928,7 @@ class PatientEnrollmentAutoSlot(models.Model):
     def write(self, vals):
         res = super().write(vals)
         trigger_fields = {
-            'payment_state', 'active', 'state', 'used_sessions',
+            'payment_state', 'active', 'state', 'used_sessions', 'enrollment_type',
             'day_everyday', 'day_mon', 'day_tue', 'day_wed',
             'day_thu', 'day_fri', 'day_sat', 'day_sun',
         }
@@ -938,7 +948,7 @@ class PatientEnrollmentAutoSlot(models.Model):
         ])
         active_patients._compute_active_enrollment_id()
         enrollments = active_patients.mapped('active_enrollment_id').filtered(
-            lambda e: e and e.payment_state == 'paid' and e.active and e.state == 'active' and (e.total_sessions or 0) > 0
+            lambda e: e and e.payment_state == 'paid' and e.active and e.state == 'active' and e.enrollment_type != 'self' and (e.total_sessions or 0) > 0
         )
         created = enrollments._auto_generate_slot_for_date(tomorrow)
 
