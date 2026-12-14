@@ -96,7 +96,10 @@ class ClinicPatientSticky(models.Model):
             with_therapies = paid_active.filtered(
                 lambda e: ((e.total_sessions or 0) - (e.used_sessions or 0)) > 0
             )
-            chosen = with_therapies[:1] or paid_active[:1]
+            therapist_assisted = with_therapies.filtered(
+                lambda e: e.enrollment_type in ('clinic', 'home')
+            )
+            chosen = therapist_assisted[:1] or with_therapies[:1] or paid_active[:1]
             patient.active_enrollment_id = chosen if chosen else False
 
     sticky_therapist_id = fields.Many2one(
@@ -421,8 +424,16 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
         clinic = self.env['clinic.clinic'].sudo().browse(int(clinic_id))
         if not patient.exists() or not clinic.exists():
             return []
-        patient._compute_active_enrollment_id()
-        if patient.active_enrollment_id and patient.active_enrollment_id.enrollment_type == 'self':
+        has_assisted = self.env['patient.enrollment'].sudo().search_count([
+            ('patient_id', '=', patient.id),
+            ('clinic_id', '=', clinic.id),
+            ('active', '=', True),
+            ('payment_state', '=', 'paid'),
+            ('state', '=', 'active'),
+            ('enrollment_type', 'in', ['clinic', 'home']),
+            ('total_sessions', '>', 0),
+        ])
+        if not has_assisted:
             return []
 
         local_tz = pytz.timezone('Asia/Kolkata')
