@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_researchayu_clinic_audit_user,researchayu.clinic.audit.user,model_researchayu_clinic_audit,group_clinic_audit_user,1,1,1,1
+access_researchayu_clinic_audit_obs_user,researchayu.clinic.audit.observation.user,model_researchayu_clinic_audit_observation,group_clinic_audit_user,1,1,1,1
