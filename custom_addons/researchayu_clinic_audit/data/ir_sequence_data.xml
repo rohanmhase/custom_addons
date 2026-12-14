@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="seq_researchayu_clinic_audit" model="ir.sequence">
+        <field name="name">ResearchAyu Clinic Audit</field>
+        <field name="code">researchayu.clinic.audit</field>
+        <field name="prefix">AUD/%(year)s/</field>
+        <field name="padding">4</field>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>

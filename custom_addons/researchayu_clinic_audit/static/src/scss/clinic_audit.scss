@@ -1,0 +1,280 @@
+.o_researchayu_horizontal_audit {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+
+    .o_form_sheet_bg {
+        padding: 8px !important;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+
+    .o_form_sheet {
+        width: 100% !important;
+        max-width: 1440px !important;
+        min-width: 0 !important;
+        margin: 0 auto !important;
+        padding: 14px 16px !important;
+        box-sizing: border-box !important;
+        overflow-x: hidden !important;
+    }
+
+    /* Horizontal Top Header Bar (4 cols desktop -> 2 cols tablet -> 1 col mobile) */
+    .ra_horizontal_header_bar {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        width: 100%;
+        box-sizing: border-box;
+
+        .ra_header_grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            width: 100%;
+
+            @media (max-width: 1199.98px) {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            @media (max-width: 575.98px) {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 10px;
+            }
+        }
+
+        .ra_field_box {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+
+            label {
+                font-size: 0.75rem;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.03em;
+                color: #475569;
+                margin-bottom: 0;
+            }
+
+            .o_field_widget {
+                width: 100%;
+                min-width: 0;
+                min-height: 36px;
+                display: flex;
+                align-items: center;
+            }
+        }
+    }
+
+    /* Horizontal Live KPI Bar */
+    .ra_kpi_strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 14px;
+        width: 100%;
+
+        @media (max-width: 767.98px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .ra_kpi_pill {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            font-size: 0.84rem;
+            min-width: 0;
+
+            .ra_kpi_label {
+                color: #64748b;
+                font-weight: 600;
+                white-space: nowrap;
+            }
+
+            .ra_kpi_value {
+                font-weight: 700;
+                font-size: 0.98rem;
+            }
+        }
+    }
+
+    /* Notebook Containment & Horizontal Scrollable Tabs */
+    .o_notebook {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+
+        .o_notebook_headers {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+
+            .nav-tabs {
+                flex-wrap: nowrap;
+                white-space: nowrap;
+            }
+        }
+
+        .tab-content,
+        .tab-pane {
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+        }
+    }
+
+    /* 2-Column Desktop / 1-Column Mobile Grid (No Negative Margins) */
+    .ra_section_grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 8px;
+        width: 100%;
+        box-sizing: border-box;
+
+        @media (max-width: 991.98px) {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 8px;
+        }
+    }
+
+    /* Horizontal Checklist Card: Text Left + Horizontal Y/N Pills Right */
+    .ra_audit_item_card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+
+        .ra_item_label {
+            flex: 1 1 0%;
+            min-width: 0;
+            font-size: 0.88rem;
+            font-weight: 500;
+            color: #1e293b;
+            line-height: 1.35;
+            margin: 0 !important;
+            white-space: normal !important;
+            overflow-wrap: break-word;
+            word-break: break-word;
+        }
+
+        .ra_item_control {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+
+            /* Style Odoo Horizontal Radio as Compact Y | N Toggle Pills */
+            .o_field_radio.o_horizontal {
+                display: inline-flex !important;
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                gap: 6px !important;
+                margin: 0 !important;
+
+                .form-check {
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    display: inline-flex;
+                    align-items: center;
+
+                    .form-check-input {
+                        position: absolute;
+                        opacity: 0;
+                        pointer-events: none;
+                    }
+
+                    .form-check-label {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        min-width: 40px;
+                        height: 34px;
+                        padding: 0 10px;
+                        border: 1.5px solid #cbd5e1;
+                        border-radius: 6px;
+                        background: #f8fafc;
+                        color: #475569;
+                        font-weight: 700;
+                        font-size: 0.85rem;
+                        cursor: pointer;
+                        user-select: none;
+                        transition: all 0.12s ease;
+                    }
+
+                    /* Selected Y (first option) -> Green */
+                    &:first-child .form-check-input:checked + .form-check-label {
+                        background: #16a34a;
+                        border-color: #15803d;
+                        color: #ffffff;
+                    }
+
+                    /* Selected N (second option) -> Red */
+                    &:last-child .form-check-input:checked + .form-check-label {
+                        background: #dc2626;
+                        border-color: #b91c1c;
+                        color: #ffffff;
+                    }
+                }
+            }
+
+            /* Readonly Badge State after Submit */
+            .o_readonly_modifier {
+                font-weight: 700;
+                padding: 4px 12px;
+                border-radius: 6px;
+                background: #f1f5f9;
+                border: 1px solid #cbd5e1;
+            }
+        }
+    }
+
+    .ra_remarks_box {
+        margin-top: 14px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    /* Mobile-Specific Adjustments (< 576px) */
+    @media (max-width: 575.98px) {
+        .o_form_sheet_bg {
+            padding: 4px !important;
+        }
+
+        .o_form_sheet {
+            padding: 10px !important;
+        }
+
+        .ra_audit_item_card {
+            padding: 9px 10px;
+            gap: 8px;
+
+            .ra_item_label {
+                font-size: 0.84rem;
+            }
+
+            .ra_item_control .o_field_radio.o_horizontal .form-check .form-check-label {
+                min-width: 38px;
+                height: 36px;
+            }
+        }
+    }
+}

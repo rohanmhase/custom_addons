@@ -1,0 +1,437 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Tree View -->
+    <record id="view_researchayu_clinic_audit_tree" model="ir.ui.view">
+        <field name="name">researchayu.clinic.audit.tree</field>
+        <field name="model">researchayu.clinic.audit</field>
+        <field name="arch" type="xml">
+            <tree decoration-success="overall_performance == 'excellent'"
+                  decoration-info="overall_performance == 'satisfactory'"
+                  decoration-warning="overall_performance == 'needs_improvement'"
+                  decoration-danger="overall_performance == 'unsatisfactory'">
+                <field name="name"/>
+                <field name="audit_date"/>
+                <field name="clinic_code"/>
+                <field name="clinic_id"/>
+                <field name="region_id" optional="show"/>
+                <field name="hod_id"/>
+                <field name="audit_type" widget="badge"/>
+                <field name="compliance_score" widget="progressbar"/>
+                <field name="observations_count"/>
+                <field name="overall_performance" widget="badge"/>
+                <field name="state" widget="badge"
+                       decoration-muted="state == 'draft'"
+                       decoration-success="state == 'submitted'"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- Mobile Kanban View -->
+    <record id="view_researchayu_clinic_audit_kanban" model="ir.ui.view">
+        <field name="name">researchayu.clinic.audit.kanban</field>
+        <field name="model">researchayu.clinic.audit</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile">
+                <field name="name"/>
+                <field name="clinic_code"/>
+                <field name="clinic_id"/>
+                <field name="hod_id"/>
+                <field name="audit_date"/>
+                <field name="audit_type"/>
+                <field name="compliance_score"/>
+                <field name="overall_performance"/>
+                <field name="state"/>
+                <templates>
+                    <t t-name="kanban-box">
+                        <div class="oe_kanban_global_click p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <strong class="fs-6">
+                                    <field name="clinic_id"/>
+                                    <t t-if="record.clinic_code.raw_value">
+                                        (<field name="clinic_code"/>)
+                                    </t>
+                                </strong>
+                                <field name="state" widget="label_selection"
+                                       options="{'classes': {'draft': 'secondary', 'submitted': 'success'}}"/>
+                            </div>
+                            <div class="text-muted small mb-2">
+                                <field name="name"/> • <field name="audit_date"/> (<field name="audit_type"/>)
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="small">HOD: <strong><field name="hod_id"/></strong></span>
+                                <span class="badge text-bg-primary"><field name="compliance_score"/>%</span>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- Horizontal & Mobile-Friendly Form View -->
+    <record id="view_researchayu_clinic_audit_form" model="ir.ui.view">
+        <field name="name">researchayu.clinic.audit.form</field>
+        <field name="model">researchayu.clinic.audit</field>
+        <field name="arch" type="xml">
+            <form string="ResearchAyu - Clinic Audit Checklist" class="o_researchayu_horizontal_audit">
+                <header>
+                    <button name="action_submit" string="Submit Audit" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_reset_draft" string="Reset to Draft" type="object"
+                            invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted"/>
+                </header>
+
+                <sheet>
+                    <div class="oe_title mb-2">
+                        <span class="text-uppercase text-muted fw-bold small">
+                            ResearchAyu - HOD Clinic Operations &amp; Performance Audit
+                        </span>
+                        <h1><field name="name"/></h1>
+                    </div>
+
+                    <!-- Horizontal Master Header Row (4 Columns Desktop / 2 Tablet / 1 Mobile) -->
+                    <div class="ra_horizontal_header_bar">
+                        <div class="ra_header_grid">
+                            <div class="ra_field_box">
+                                <label for="clinic_id"/>
+                                <field name="clinic_id" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            </div>
+                            <div class="ra_field_box">
+                                <label for="hod_id"/>
+                                <field name="hod_id" options="{'no_create': True, 'no_open': True}" readonly="1" force_save="1"/>
+                            </div>
+                            <div class="ra_field_box">
+                                <label for="audit_date"/>
+                                <field name="audit_date" readonly="state != 'draft'"/>
+                            </div>
+                            <div class="ra_field_box">
+                                <label for="audit_type"/>
+                                <field name="audit_type" readonly="state != 'draft'"/>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Horizontal Live KPI Bar -->
+                    <div class="ra_kpi_strip">
+                        <div class="ra_kpi_pill">
+                            <span class="ra_kpi_label">Compliance</span>
+                            <span class="ra_kpi_value text-primary"><field name="compliance_score"/>%</span>
+                        </div>
+                        <div class="ra_kpi_pill">
+                            <span class="ra_kpi_label">Passed (Y)</span>
+                            <span class="ra_kpi_value text-success"><field name="yes_count"/></span>
+                        </div>
+                        <div class="ra_kpi_pill">
+                            <span class="ra_kpi_label">Gaps (N)</span>
+                            <span class="ra_kpi_value text-danger"><field name="no_count"/></span>
+                        </div>
+                        <div class="ra_kpi_pill">
+                            <span class="ra_kpi_label">CAPAs</span>
+                            <span class="ra_kpi_value text-warning"><field name="observations_count"/></span>
+                        </div>
+                    </div>
+
+                    <notebook>
+                        <!-- SECTION 1 -->
+                        <page string="1. Infrastructure &amp; Admin" name="sec1">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec1_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec1_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec1_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec1_remarks" class="fw-bold mb-1"/>
+                                <field name="sec1_remarks" placeholder="Enter additional remarks for Clinic Infrastructure &amp; Administration..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 2 -->
+                        <page string="2. BM Audit" name="sec2">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec2_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec2_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec2_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec2_remarks" class="fw-bold mb-1"/>
+                                <field name="sec2_remarks" placeholder="Enter additional remarks for Business Manager Audit..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 3 -->
+                        <page string="3. CS Clinical Audit" name="sec3">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec3_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec3_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec3_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec3_remarks" class="fw-bold mb-1"/>
+                                <field name="sec3_remarks" placeholder="Enter additional remarks for Consultation &amp; Clinical Audit..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 4 -->
+                        <page string="4. RS Therapy Audit" name="sec4">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec4_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec4_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec4_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec4_remarks" class="fw-bold mb-1"/>
+                                <field name="sec4_remarks" placeholder="Enter additional remarks for Research &amp; Therapy Audit..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 5 -->
+                        <page string="5. Patient Experience" name="sec5">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec5_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec5_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec5_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec5_remarks" class="fw-bold mb-1"/>
+                                <field name="sec5_remarks" placeholder="Enter additional remarks for Patient Experience &amp; Journey..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 6 -->
+                        <page string="6. Staff &amp; Discipline" name="sec6">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec6_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec6_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec6_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec6_remarks" class="fw-bold mb-1"/>
+                                <field name="sec6_remarks" placeholder="Enter additional remarks for Staff Management &amp; Discipline..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 7 -->
+                        <page string="7. Business Performance" name="sec7">
+                            <div class="ra_section_grid">
+                                <div class="ra_audit_item_card"><label for="sec7_q1" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q1" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q2" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q2" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q3" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q3" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q4" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q4" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q5" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q5" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q6" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q6" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q7" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q7" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q8" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q8" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q9" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q9" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                                <div class="ra_audit_item_card"><label for="sec7_q10" class="ra_item_label"/><div class="ra_item_control"><field name="sec7_q10" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/></div></div>
+                            </div>
+                            <div class="ra_remarks_box">
+                                <label for="sec7_remarks" class="fw-bold mb-1"/>
+                                <field name="sec7_remarks" placeholder="Enter additional remarks for Business Performance &amp; Compliance..." readonly="state != 'draft'"/>
+                            </div>
+                        </page>
+
+                        <!-- SECTION 8: CAPA -->
+                        <page string="8. Observations &amp; CAPA" name="sec8">
+                            <div class="alert alert-info py-2 px-3 mt-2 mb-3 small" role="alert">
+                                <strong>Action Plan Note:</strong> Every HOD must document gaps identified during the audit and assign a responsible person and closure deadline.
+                            </div>
+                            <field name="observation_ids" mode="tree,kanban" readonly="state != 'draft'">
+                                <tree string="Observations &amp; Corrective Actions">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="observation"/>
+                                    <field name="department_display" string="Department"/>
+                                    <field name="corrective_action"/>
+                                    <field name="responsible_display" string="Responsible Person"/>
+                                    <field name="deadline"/>
+                                </tree>
+
+                                <kanban class="o_kanban_mobile">
+                                    <field name="observation"/>
+                                    <field name="department_display"/>
+                                    <field name="corrective_action"/>
+                                    <field name="responsible_display"/>
+                                    <field name="deadline"/>
+                                    <templates>
+                                        <t t-name="kanban-box">
+                                            <div class="oe_kanban_global_click p-2">
+                                                <div>
+                                                    <strong><field name="observation"/></strong>
+                                                </div>
+                                                <div class="small text-muted mt-1">
+                                                    Dept: <field name="department_display"/> • Due: <field name="deadline"/>
+                                                </div>
+                                                <div class="small mt-1">
+                                                    Action: <field name="corrective_action"/>
+                                                </div>
+                                                <div class="small text-primary mt-1">
+                                                    Owner: <field name="responsible_display"/>
+                                                </div>
+                                            </div>
+                                        </t>
+                                    </templates>
+                                </kanban>
+
+                                <form string="Audit Observation &amp; CAPA">
+                                    <sheet>
+                                        <div style="font-size: 18px; padding-bottom: 10px; font-weight: bold;">
+                                            Observation &amp; Corrective Action Details
+                                        </div>
+                                        <group>
+                                            <group>
+                                                <field name="available_user_ids" invisible="1"/>
+                                                <field name="observation" placeholder="Describe the observation or gap..."/>
+                                                <field name="department_type" widget="radio" options="{'horizontal': true}"/>
+                                                <field name="department_id"
+                                                       invisible="department_type != 'hr'"
+                                                       required="department_type == 'hr'"
+                                                       options="{'no_create': True, 'no_open': True}"/>
+                                            </group>
+                                            <group>
+                                                <field name="corrective_action" placeholder="Action required to close gap..."/>
+                                                <field name="responsible_user_id"
+                                                       widget="many2one_avatar_user"
+                                                       invisible="department_type != 'hr'"
+                                                       required="department_type == 'hr'"
+                                                       options="{'no_create': True, 'no_open': True}"/>
+                                                <field name="responsible_therapist_id"
+                                                       invisible="department_type != 'therapist'"
+                                                       required="department_type == 'therapist'"
+                                                       options="{'no_create': True, 'no_open': True}"/>
+                                                <field name="deadline"/>
+                                            </group>
+                                        </group>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </page>
+
+                        <!-- SECTION 9 & 10: FINAL ASSESSMENT & GUIDELINES -->
+                        <page string="9. Final Assessment &amp; Guidelines" name="sec9">
+                            <div class="row g-3 mt-1 mx-0">
+                                <div class="col-12 col-md-6 px-0 pe-md-2">
+                                    <label for="overall_performance" class="fw-bold mb-1"/>
+                                    <field name="overall_performance" readonly="state != 'draft'"/>
+                                </div>
+                                <div class="col-12 col-md-6 px-0 ps-md-2">
+                                    <label for="closure_target_date" class="fw-bold mb-1"/>
+                                    <field name="closure_target_date" readonly="state != 'draft'"/>
+                                </div>
+                                <div class="col-12 px-0">
+                                    <label for="critical_observations" class="fw-bold mb-1"/>
+                                    <field name="critical_observations"
+                                           placeholder="Document any critical observations requiring immediate escalation..."
+                                           readonly="state != 'draft'"/>
+                                </div>
+                            </div>
+
+                            <!-- Section 10: HOD Audit Guidelines -->
+                            <div class="card bg-light border-0 mt-4">
+                                <div class="card-body">
+                                    <h5 class="card-title fw-bold mb-2">10. HOD Audit Guidelines</h5>
+                                    <ol class="mb-0 ps-3 small text-muted">
+                                        <li>Every HOD must conduct a physical clinic audit during their assigned clinic visit.</li>
+                                        <li>Audit must cover all departments, not just the HOD's own department.</li>
+                                        <li>Wherever possible, verify actual records and patient interactions instead of relying only on verbal updates.</li>
+                                        <li>All critical observations must be escalated to management immediately.</li>
+                                        <li>Every observation must have a responsible person and closure deadline.</li>
+                                        <li>Pending observations must be reviewed during the next clinic visit.</li>
+                                        <li>Repeated non-compliance must be escalated to management.</li>
+                                    </ol>
+                                </div>
+                            </div>
+                        </page>
+                    </notebook>
+                </sheet>
+
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- Search View -->
+    <record id="view_researchayu_clinic_audit_search" model="ir.ui.view">
+        <field name="name">researchayu.clinic.audit.search</field>
+        <field name="model">researchayu.clinic.audit</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="clinic_id"/>
+                <field name="clinic_code"/>
+                <field name="region_id"/>
+                <field name="hod_id"/>
+                <filter string="My Audits" name="my_audits" domain="[('hod_id.user_id', '=', uid)]"/>
+                <separator/>
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="Submitted" name="submitted" domain="[('state', '=', 'submitted')]"/>
+                <filter string="Needs Improvement / Unsatisfactory" name="attention"
+                        domain="[('overall_performance', 'in', ['needs_improvement', 'unsatisfactory'])]"/>
+                <group expand="0" string="Group By">
+                    <filter string="Clinic" name="group_clinic" context="{'group_by': 'clinic_id'}"/>
+                    <filter string="Region" name="group_region" context="{'group_by': 'region_id'}"/>
+                    <filter string="HOD" name="group_hod" context="{'group_by': 'hod_id'}"/>
+                    <filter string="Audit Type" name="group_type" context="{'group_by': 'audit_type'}"/>
+                    <filter string="Performance" name="group_perf" context="{'group_by': 'overall_performance'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Action -->
+    <record id="action_researchayu_clinic_audit" model="ir.actions.act_window">
+        <field name="name">Clinic Audits</field>
+        <field name="res_model">researchayu.clinic.audit</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create your first ResearchAyu Clinic Audit Checklist
+            </p>
+        </field>
+    </record>
+</odoo>

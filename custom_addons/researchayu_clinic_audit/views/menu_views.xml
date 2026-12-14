@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_researchayu_audit_root"
+              name="Clinic Audits"
+              groups="researchayu_clinic_audit.group_clinic_audit_user"
+              sequence="25"/>
+
+    <menuitem id="menu_researchayu_audit_list"
+              name="Clinic Audit Checklists"
+              parent="menu_researchayu_audit_root"
+              action="action_researchayu_clinic_audit"
+              sequence="10"/>
+</odoo>
