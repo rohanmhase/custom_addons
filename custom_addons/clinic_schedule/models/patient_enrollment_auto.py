@@ -625,10 +625,13 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
 class PatientEnrollmentAutoSlot(models.Model):
     _inherit = 'patient.enrollment'
 
-    remaining_sessions = fields.Integer(string='Remaining Sessions', compute='_compute_remaining_sessions')
+    remaining_sessions = fields.Integer(
+        string='Remaining Sessions',
+        compute='_compute_remaining_sessions_cs',
+    )
 
     @api.depends('total_sessions', 'used_sessions')
-    def _compute_remaining_sessions(self):
+    def _compute_remaining_sessions_cs(self):
         for rec in self:
             new_remaining = (rec.total_sessions or 0) - (rec.used_sessions or 0)
             rec.remaining_sessions = new_remaining
@@ -641,6 +644,11 @@ class PatientEnrollmentAutoSlot(models.Model):
                 status_needs_update = True
             if status_needs_update and rec.id:
                 rec._update_patient_status()
+
+    @api.depends('total_sessions', 'used_sessions')
+    def _compute_remaining_sessions(self):
+        for rec in self:
+            rec.remaining_sessions = (rec.total_sessions or 0) - (rec.used_sessions or 0)
 
     def _is_date_matching_slotting_days(self, target_date):
         self.ensure_one()
@@ -927,6 +935,18 @@ class PatientEnrollmentAutoSlot(models.Model):
 
     def write(self, vals):
         res = super().write(vals)
+        if not self.env.context.get('skip_enr_state_sync') and any(
+            k in vals for k in ('used_sessions', 'total_sessions', 'payment_state', 'active')
+        ):
+            for rec in self:
+                rem = (rec.total_sessions or 0) - (rec.used_sessions or 0)
+                if (rec.total_sessions or 0) > 0 and rem <= 0 and rec.state != 'completed':
+                    rec.with_context(skip_enr_state_sync=True).sudo().write({'state': 'completed'})
+                elif rem > 0 and rec.state != 'active':
+                    rec.with_context(skip_enr_state_sync=True).sudo().write({'state': 'active'})
+            patients = self.mapped('patient_id').sudo()
+            if patients:
+                patients._compute_active_enrollment_id()
         trigger_fields = {
             'payment_state', 'active', 'state', 'used_sessions', 'enrollment_type',
             'day_everyday', 'day_mon', 'day_tue', 'day_wed',
