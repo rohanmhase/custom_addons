@@ -77,6 +77,28 @@ class ClinicTherapistBaseReturn(models.Model):
 class ClinicPatientSticky(models.Model):
     _inherit = 'clinic.patient'
 
+    @api.depends(
+        'enrollment_ids.state',
+        'enrollment_ids.active',
+        'enrollment_ids.payment_state',
+        'enrollment_ids.total_sessions',
+        'enrollment_ids.used_sessions',
+    )
+    def _compute_active_enrollment_id(self):
+        Enrollment = self.env['patient.enrollment'].sudo().with_context(active_test=False)
+        for patient in self:
+            paid_active = Enrollment.search([
+                ('patient_id', '=', patient.id),
+                ('active', '=', True),
+                ('state', '=', 'active'),
+                ('payment_state', '=', 'paid'),
+            ], order='enrollment_date asc, id asc')
+            with_therapies = paid_active.filtered(
+                lambda e: ((e.total_sessions or 0) - (e.used_sessions or 0)) > 0
+            )
+            chosen = with_therapies[:1] or paid_active[:1]
+            patient.active_enrollment_id = chosen if chosen else False
+
     sticky_therapist_id = fields.Many2one(
         'clinic.therapist',
         string='Preferred Sticky Therapist',
@@ -206,15 +228,17 @@ class ClinicPatientSticky(models.Model):
                     ('start_datetime', '>=', start_utc),
                     ('start_datetime', '<=', end_utc),
                 ])
+                patient.sudo()._compute_active_enrollment_id()
                 for app in unassigned_apps:
-                    enr = self.env['patient.enrollment'].sudo().search([
-                        ('patient_id', '=', patient.id),
-                        ('clinic_id', '=', app.clinic_id.id),
-                        ('payment_state', '=', 'paid'),
-                        ('active', '=', True),
-                        ('state', '=', 'active'),
-                    ], limit=1)
-                    if not enr:
+                    enr = patient.active_enrollment_id
+                    if (
+                        not enr
+                        or not enr.active
+                        or enr.payment_state != 'paid'
+                        or enr.state != 'active'
+                        or enr.clinic_id.id != app.clinic_id.id
+                        or ((enr.total_sessions or 0) - (enr.used_sessions or 0)) <= 0
+                    ):
                         continue
                     t_id, s_utc, e_utc = enr._find_best_slot_for_date(target_day)
                     if t_id:
@@ -471,19 +495,24 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
             ('attendance_state', '!=', 'no_show'),
         ]).mapped('patient_id').ids)
 
-        enrollments = self.env['patient.enrollment'].sudo().search([
-            ('payment_state', '=', 'paid'),
-            ('active', '=', True),
-            ('state', '=', 'active'),
-            ('total_sessions', '>', 0),
+        active_patients = self.env['clinic.patient'].sudo().search([
+            ('patient_status', '=', 'active'),
+            ('active_enrollment_id', '!=', False),
         ])
 
         notified_pids = set()
-        for enr in enrollments:
-            p = enr.patient_id
-            if not p or p.id in already_slotted_pids or p.id in notified_pids:
+        for p in active_patients:
+            if p.id in already_slotted_pids or p.id in notified_pids:
                 continue
-            if p.patient_status != 'active' or (enr.total_sessions - enr.used_sessions) <= 0 or (p.remaining_sessions or 0) <= 0:
+            enr = p.active_enrollment_id
+            if (
+                not enr
+                or not enr.active
+                or enr.payment_state != 'paid'
+                or enr.state != 'active'
+                or ((enr.total_sessions or 0) - (enr.used_sessions or 0)) <= 0
+                or not enr._is_date_matching_slotting_days(tomorrow)
+            ):
                 continue
 
             open_hrs = self.get_clinic_open_slots_for_patient(p.id, enr.clinic_id.id, tomorrow)
@@ -590,6 +619,21 @@ class ClinicScheduleAppointmentSmartOps(models.Model):
 
 class PatientEnrollmentAutoSlot(models.Model):
     _inherit = 'patient.enrollment'
+
+    @api.depends('total_sessions', 'used_sessions')
+    def _compute_remaining_sessions(self):
+        for rec in self:
+            new_remaining = (rec.total_sessions or 0) - (rec.used_sessions or 0)
+            rec.remaining_sessions = new_remaining
+            status_needs_update = False
+            if new_remaining <= 0 and rec.state != 'completed':
+                rec.state = 'completed'
+                status_needs_update = True
+            elif new_remaining > 0 and rec.state != 'active':
+                rec.state = 'active'
+                status_needs_update = True
+            if status_needs_update and rec.id:
+                rec._update_patient_status()
 
     def _is_date_matching_slotting_days(self, target_date):
         self.ensure_one()
@@ -737,22 +781,22 @@ class PatientEnrollmentAutoSlot(models.Model):
         end_day_utc = local_tz.localize(datetime.combine(target_date, time.max)).astimezone(pytz.utc).replace(tzinfo=None)
 
         for rec in self:
-            if not rec.patient_id:
+            patient = rec.patient_id
+            if not patient:
                 continue
-
-            active_enrollments = self.sudo().search([
-                ('patient_id', '=', rec.patient_id.id),
-                ('payment_state', '=', 'paid'),
-                ('active', '=', True),
-                ('state', '=', 'active'),
-            ])
-            still_eligible = any(
-                (enr.total_sessions - enr.used_sessions) > 0 and enr._is_date_matching_slotting_days(target_date)
-                for enr in active_enrollments
+            patient.sudo()._compute_active_enrollment_id()
+            active_enr = patient.active_enrollment_id
+            still_eligible = bool(
+                active_enr
+                and active_enr.active
+                and active_enr.payment_state == 'paid'
+                and active_enr.state == 'active'
+                and ((active_enr.total_sessions or 0) - (active_enr.used_sessions or 0)) > 0
+                and active_enr._is_date_matching_slotting_days(target_date)
             )
             if not still_eligible:
                 stale_apps = Appointment.search([
-                    ('patient_id', '=', rec.patient_id.id),
+                    ('patient_id', '=', patient.id),
                     ('slot_type', '=', 'patient'),
                     ('is_auto_slotted', '=', True),
                     ('is_manual_override', '=', False),
@@ -764,24 +808,33 @@ class PatientEnrollmentAutoSlot(models.Model):
                     stale_apps.unlink()
 
     def _auto_generate_slot_for_date(self, target_date):
-        """Creates a scheduled appointment on target_date if eligible and not already booked."""
+        """Creates a scheduled appointment on target_date using patient.active_enrollment_id therapies & slotting_days."""
         Appointment = self.env['clinic.schedule.appointment'].sudo().with_context(bypass_matrix_lock=True)
         local_tz = pytz.timezone('Asia/Kolkata')
         start_day_utc = local_tz.localize(datetime.combine(target_date, time.min)).astimezone(pytz.utc).replace(tzinfo=None)
         end_day_utc = local_tz.localize(datetime.combine(target_date, time.max)).astimezone(pytz.utc).replace(tzinfo=None)
 
         created = Appointment
+        processed_patients = set()
         for rec in self:
-            if not rec.active or rec.payment_state != 'paid' or rec.state != 'active':
+            patient = rec.patient_id
+            if not patient or patient.id in processed_patients:
                 continue
-            if not rec.patient_id or not rec.clinic_id or rec.patient_id.patient_status != 'active':
+            processed_patients.add(patient.id)
+            patient.sudo()._compute_active_enrollment_id()
+            active_enr = patient.active_enrollment_id
+            if not active_enr or active_enr.id != rec.id:
+                continue
+            if not active_enr.active or active_enr.payment_state != 'paid' or active_enr.state != 'active':
+                continue
+            if not active_enr.clinic_id or patient.patient_status != 'active':
                 continue
             # Bypass Day 1: do not auto-slot until initial Day 1 therapy is completed
-            if (rec.used_sessions or 0) <= 0:
+            if (active_enr.used_sessions or 0) <= 0:
                 continue
-            if (rec.total_sessions - rec.used_sessions) <= 0:
+            if ((active_enr.total_sessions or 0) - (active_enr.used_sessions or 0)) <= 0:
                 continue
-            if not rec._is_date_matching_slotting_days(target_date):
+            if not active_enr._is_date_matching_slotting_days(target_date):
                 continue
 
             # Only auto-slot tomorrow if today's slot (if any) is completed/no-show or its end time has passed
@@ -879,12 +932,14 @@ class PatientEnrollmentAutoSlot(models.Model):
         local_tz = pytz.timezone('Asia/Kolkata')
         tomorrow = datetime.now(local_tz).date() + timedelta(days=1)
 
-        enrollments = self.sudo().search([
-            ('payment_state', '=', 'paid'),
-            ('active', '=', True),
-            ('state', '=', 'active'),
-            ('total_sessions', '>', 0),
+        active_patients = self.env['clinic.patient'].sudo().search([
+            ('patient_status', '=', 'active'),
+            ('active_enrollment_id', '!=', False),
         ])
+        active_patients._compute_active_enrollment_id()
+        enrollments = active_patients.mapped('active_enrollment_id').filtered(
+            lambda e: e and e.payment_state == 'paid' and e.active and e.state == 'active' and (e.total_sessions or 0) > 0
+        )
         created = enrollments._auto_generate_slot_for_date(tomorrow)
 
         assigned_created = created.filtered(lambda a: a.therapist_id and a.notification_status == 'pending')

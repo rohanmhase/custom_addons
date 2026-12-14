@@ -623,8 +623,10 @@ export class ClinicMatrixDashboard extends Component {
             return;
         }
         if (!appId) return;
+        const todayIST = DateTime.now().setZone("Asia/Kolkata").toISODate();
+        const isFutureDate = Boolean(this.state.selectedDate && this.state.selectedDate > todayIST);
         const appObj = this.state.appointments.find(a => a.id === appId) || {id: appId, slot_type: "patient", therapist_id: currentTherapistId};
-        if (appObj.slot_type === "patient") {
+        if (appObj.slot_type === "patient" && !isFutureDate) {
             this.openRemovalReasonModal(appObj, "delete");
             return;
         }
@@ -643,10 +645,18 @@ export class ClinicMatrixDashboard extends Component {
             return;
         }
         if (!this.state.selectedAppointment) return;
+        const todayIST = DateTime.now().setZone("Asia/Kolkata").toISODate();
+        const isFutureDate = Boolean(this.state.selectedDate && this.state.selectedDate > todayIST);
         const appObj = {...this.state.selectedAppointment};
         this.closeActionModal();
-        if (appObj.slot_type === "patient") {
+        if (appObj.slot_type === "patient" && !isFutureDate) {
             this.openRemovalReasonModal(appObj, "unassign");
+            return;
+        }
+        if (appObj.slot_type === "patient" && isFutureDate) {
+            await this.orm.write("clinic.schedule.appointment", [appObj.id], {therapist_id: false});
+            this.notificationService.add("Patient moved to UNASSIGNED.", {type: "success"});
+            await this.refreshGrid();
             return;
         }
         await this.orm.unlink("clinic.schedule.appointment", [appObj.id]);
