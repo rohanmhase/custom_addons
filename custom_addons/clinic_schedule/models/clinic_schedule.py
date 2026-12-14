@@ -314,6 +314,20 @@ class ClinicScheduleAppointment(models.Model):
     }
 
     @api.model
+    def _has_therapist_assisted_enrollment(self, patient_id):
+        if not patient_id:
+            return False
+        Enrollment = self.env['patient.enrollment'].sudo()
+        assisted_enrs = Enrollment.search([
+            ('patient_id', '=', int(patient_id)),
+            ('active', '=', True),
+            ('payment_state', '=', 'paid'),
+            ('state', '=', 'active'),
+            ('enrollment_type', 'in', ['clinic', 'home']),
+        ])
+        return any(((e.total_sessions or 0) - (e.used_sessions or 0)) > 0 for e in assisted_enrs)
+
+    @api.model
     def _validate_not_self_therapy_patient(self, patient_id, slot_type='patient', visit_type=None):
         if slot_type != 'patient':
             return
@@ -327,11 +341,12 @@ class ClinicScheduleAppointment(models.Model):
         if not patient.exists():
             return
         patient._compute_active_enrollment_id()
-        active_enr = patient.active_enrollment_id
-        if active_enr and active_enr.enrollment_type == 'self':
-            raise ValidationError(_(
-                "Self-Therapy Exclusion: %s's active enrollment is set to Self Therapy and cannot be slotted on the schedule board."
-            ) % patient.name)
+        if not self._has_therapist_assisted_enrollment(patient.id):
+            active_enr = patient.active_enrollment_id
+            if active_enr and active_enr.enrollment_type == 'self':
+                raise ValidationError(_(
+                    "Self-Therapy Exclusion: %s only has a Self Therapy enrollment (no active Clinic/Home therapy remaining) and cannot be slotted on the schedule board."
+                ) % patient.name)
 
     @api.model
     def _enforce_live_ist_and_unresolved_gate(self, vals_list, is_create=True):
@@ -557,7 +572,7 @@ class ClinicScheduleAppointment(models.Model):
                 continue
             if getattr(old_app, 'patient_id', False):
                 old_app.patient_id.sudo()._compute_active_enrollment_id()
-                if old_app.patient_id.active_enrollment_id and old_app.patient_id.active_enrollment_id.enrollment_type == 'self':
+                if not self._has_therapist_assisted_enrollment(old_app.patient_id.id):
                     continue
             if not old_app.patient_id or old_app.patient_id.id in today_patient_ids: continue
             if old_app.patient_id.patient_status != 'active' or old_app.patient_id.remaining_sessions <= 0: continue

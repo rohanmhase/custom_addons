@@ -35,8 +35,8 @@ class Session(models.Model):
                                 ("vishama", "Vishama"),
                                 ("tikshna", "Tikshna")], string="Digestion", required=True)
     motion = fields.Char(string="Motion", required=True)
-    detox_therapy = fields.Char(string="Detox Therapy", required=True)
-    regeneration_therapy = fields.Char(string="Regeneration Therapy", required=True)
+    detox_therapy = fields.Char(string="Pachana Therapy", required=True)
+    regeneration_therapy = fields.Char(string="Bruhana Therapy", required=True)
     left_knee = fields.Char(string="Left Knee", required=True)
     right_knee = fields.Char(string="Right Knee", required=True)
     before_and_after_therapy_comment = fields.Char(string="Before & After Therapy Comment", required=True)
@@ -421,10 +421,10 @@ class Session(models.Model):
 
         return res
 
+
     @api.onchange('session_type')
     def _onchange_session_type(self):
         if self.session_type == 'self':
-            # Ensure the name matches exactly what is in the clinic.therapist table
             self_therapist = self.env['clinic.therapist'].search([('name', '=ilike', 'Self')], limit=1)
             if self_therapist:
                 self.therapist_id = self_therapist.id
