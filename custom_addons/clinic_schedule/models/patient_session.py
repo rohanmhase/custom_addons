@@ -47,9 +47,10 @@ class PatientSession(models.Model):
         if has_assigned_slot:
             return
 
-        # Bypass Day 1: allow 1st therapy of a new paid enrollment without a pre-existing slot
-        enrollment = self._find_current_active_enrollment(patient)
-        if enrollment and (enrollment.used_sessions or 0) == 0:
+        # Bypass Day 1: allow 1st therapy of the patient's active enrollment without a pre-existing slot
+        patient.sudo()._compute_active_enrollment_id()
+        enrollment = patient.active_enrollment_id
+        if enrollment and (enrollment.used_sessions or 0) == 0 and (enrollment.total_sessions or 0) > 0:
             return
 
         raise UserError(_(
@@ -130,12 +131,12 @@ class PatientSession(models.Model):
 
         all_patients = records.mapped('patient_id').sudo()
         if all_patients:
-            self.env['patient.enrollment'].sudo().search([
-                ('patient_id', 'in', all_patients.ids),
-                ('payment_state', '=', 'paid'),
-                ('active', '=', True),
-                ('state', '=', 'active'),
-            ])._sync_tomorrow_auto_slot()
+            all_patients._compute_active_enrollment_id()
+            active_enrs = all_patients.mapped('active_enrollment_id').filtered(
+                lambda e: e and e.payment_state == 'paid' and e.active and e.state == 'active'
+            )
+            if active_enrs:
+                active_enrs._sync_tomorrow_auto_slot()
         return records
 
     def write(self, vals):

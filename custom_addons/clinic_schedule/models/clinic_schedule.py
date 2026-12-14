@@ -390,6 +390,7 @@ class ClinicScheduleAppointment(models.Model):
                     and not vals.get('therapist_id')
                     and rec.slot_type == 'patient'
                     and rec.therapist_id
+                    and rec_date <= today_ist
                     and not (vals.get('removal_reason') or rec.removal_reason)
                 ):
                     raise ValidationError(_("Please select a Removal / Unassign Reason before unassigning a patient from a therapist."))
