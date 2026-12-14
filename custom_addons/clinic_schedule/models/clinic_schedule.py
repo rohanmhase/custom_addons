@@ -314,7 +314,33 @@ class ClinicScheduleAppointment(models.Model):
     }
 
     @api.model
+    def _validate_not_self_therapy_patient(self, patient_id, slot_type='patient', visit_type=None):
+        if slot_type != 'patient':
+            return
+        if visit_type == 'self':
+            raise ValidationError(_(
+                "Self-Therapy Exclusion: Self-therapy appointments do not require a therapist and cannot be added to the Clinic Slotter."
+            ))
+        if not patient_id:
+            return
+        patient = self.env['clinic.patient'].sudo().browse(int(patient_id))
+        if not patient.exists():
+            return
+        patient._compute_active_enrollment_id()
+        active_enr = patient.active_enrollment_id
+        if active_enr and active_enr.enrollment_type == 'self':
+            raise ValidationError(_(
+                "Self-Therapy Exclusion: %s's active enrollment is set to Self Therapy and cannot be slotted on the schedule board."
+            ) % patient.name)
+
+    @api.model
     def _enforce_live_ist_and_unresolved_gate(self, vals_list, is_create=True):
+        for vals in vals_list:
+            self._validate_not_self_therapy_patient(
+                vals.get('patient_id'),
+                slot_type=vals.get('slot_type', 'patient'),
+                visit_type=vals.get('visit_type'),
+            )
         if self.env.su or self.env.context.get('bypass_matrix_lock'):
             return
         local_tz = pytz.timezone('Asia/Kolkata')
@@ -361,6 +387,13 @@ class ClinicScheduleAppointment(models.Model):
         is_manager = self.env.user.has_group('clinic_schedule.group_clinic_schedule_manager')
         business_fields = self.CRITICAL_SCHEDULE_FIELDS | {'patient_id', 'attendance_state'}
 
+        if any(k in vals for k in ('patient_id', 'visit_type', 'slot_type')):
+            for rec in self:
+                self._validate_not_self_therapy_patient(
+                    vals.get('patient_id', rec.patient_id.id),
+                    slot_type=vals.get('slot_type', rec.slot_type),
+                    visit_type=vals.get('visit_type', rec.visit_type),
+                )
         if 'start_datetime' in vals:
             self._enforce_live_ist_and_unresolved_gate([vals], is_create=False)
 
@@ -1301,7 +1334,8 @@ class ClinicScheduleAppointment(models.Model):
                 enrollments = self.env['patient.enrollment'].search([
                     ('clinic_id', '=', record.clinic_id.id),
                     ('payment_state', '=', 'paid'),
-                    ('state', '=', 'active')
+                    ('state', '=', 'active'),
+                    ('enrollment_type', '!=', 'self')
                 ])
                 enrolled_patient_ids = enrollments.mapped('patient_id').ids
 
@@ -2084,7 +2118,8 @@ class ClinicScheduleAppointment(models.Model):
         enrollments = self.env['patient.enrollment'].sudo().search([
             ('clinic_id', '=', clinic_id),
             ('payment_state', '=', 'paid'),
-            ('state', '=', 'active')
+            ('state', '=', 'active'),
+            ('enrollment_type', '!=', 'self')
         ])
         enrolled_patient_ids = enrollments.mapped('patient_id').ids
 
@@ -2431,7 +2466,8 @@ class ClinicScheduleAppointment(models.Model):
         enrollments = self.env['patient.enrollment'].sudo().search([
             ('clinic_id', '=', int(clinic_id)),
             ('payment_state', '=', 'paid'),
-            ('state', '=', 'active')
+            ('state', '=', 'active'),
+            ('enrollment_type', '!=', 'self')
         ])
         enrolled_patient_ids = enrollments.mapped('patient_id').ids
 
