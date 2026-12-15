@@ -38,7 +38,7 @@ def _valid_doctor_rows(rows):
 
 
 
-# The four *.user models are durable records, not replaceable weekly snapshots.
+# The four *.user models are durable records, not replaceable reporting snapshots.
 # Import ONLY doctors present in the current Metabase response. A missing doctor
 # is never modified, deactivated or deleted. The topper models below deliberately
 # retain their separate rotating-snapshot behavior.
@@ -309,9 +309,8 @@ class ClinicLeaderboardMetricsUser(models.Model):
 
     @api.model
     def _cron_update_metrics_users(self):
-        if date.today().day not in (1, 16):
-            return
-
+        # The saved Metabase question provides the previous 7 completed IST days.
+        # Execute whenever its Odoo scheduled action runs (not just on 1st/16th).
         url = "https://reports.researchayu.com/public/question/f9f5b6a5-9757-405c-84f5-114c3ae5e30b.json"
         try:
             rows = _valid_doctor_rows(_fetch_metabase_rows(url))
@@ -378,9 +377,8 @@ class ClinicLeaderboardExtensionUser(models.Model):
 
     @api.model
     def _cron_update_extension_users(self):
-        if date.today().day not in (1, 16):
-            return
-
+        # The saved Metabase question provides the previous 7 completed IST days.
+        # Execute whenever its Odoo scheduled action runs (not just on 1st/16th).
         url = "https://reports.researchayu.com/public/question/b57115d8-1b47-42e9-b4c9-2c7ab96b486d.json"
         try:
             rows = _valid_doctor_rows(_fetch_metabase_rows(url))
@@ -396,7 +394,7 @@ class ClinicLeaderboardExtensionUser(models.Model):
 
 
 # =========================================================================
-# TABLE 5: Top Performers (CS Department: previous Mon-Sun week)
+# TABLE 5: Top Performers (CS Department: rolling previous 7 completed days)
 # =========================================================================
 class ClinicLeaderboardCSTopper(models.Model):
     _name = 'clinic.leaderboard.cs.topper'
@@ -432,7 +430,7 @@ class ClinicLeaderboardCSTopper(models.Model):
 
 
 # =========================================================================
-# TABLE 6: All Users (CS Department: previous Mon-Sun week)
+# TABLE 6: All Users (CS Department: rolling previous 7 completed days)
 # =========================================================================
 
 class ClinicLeaderboardCSUser(models.Model):
@@ -471,7 +469,7 @@ class ClinicLeaderboardCSUser(models.Model):
             _logger.exception("CS Users sync failed")
 
 # =========================================================================
-# TABLE 7: Top Performers (BM Department: previous Mon-Sun week)
+# TABLE 7: Top Performers (BM Department: rolling previous 7 completed days)
 # =========================================================================
 class ClinicLeaderboardBMTopper(models.Model):
     _name = 'clinic.leaderboard.bm.topper'
@@ -507,7 +505,7 @@ class ClinicLeaderboardBMTopper(models.Model):
 
 
 # =========================================================================
-# TABLE 8: All Users (BM Department: previous Mon-Sun week)
+# TABLE 8: All Users (BM Department: rolling previous 7 completed days)
 # =========================================================================
 
 class ClinicLeaderboardBMUser(models.Model):
