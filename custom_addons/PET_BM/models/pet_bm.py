@@ -999,8 +999,25 @@ class BMFollowupLog(models.Model):
     user_id = fields.Many2one('res.users', string="Advisor/BM", default=lambda self: self.env.user, readonly=True,
                               tracking=True)
 
-    offered_price = fields.Float(string="Offered Price", tracking=True)
-    total_therapies_included = fields.Integer(string="Total Therapies Included", tracking=True)
+    offered_price = fields.Float(string="Initial Offered Price", tracking=True)
+    total_therapies_included = fields.Integer(string="Initial Therapies Included", tracking=True)
+
+    total_lifetime_paid = fields.Float(
+        string="Total Paid Amount",
+        compute="_compute_lifetime_booked_revenue",
+    )
+    total_lifetime_therapies = fields.Integer(
+        string="Total Lifetime Therapies",
+        compute="_compute_lifetime_booked_revenue",
+    )
+    paid_enrollment_count = fields.Integer(
+        string="Paid Enrollments",
+        compute="_compute_lifetime_booked_revenue",
+    )
+    paid_plans_badge = fields.Char(
+        string="Paid Plans Badge",
+        compute="_compute_lifetime_booked_revenue",
+    )
 
     pet_agent_id = fields.Many2one('res.users', string="PET Agent (Revenue Tracker)", tracking=True)
     pet_discount_offered = fields.Float(string="PET Discount Applied (%)", tracking=True, readonly=True)
@@ -1011,12 +1028,9 @@ class BMFollowupLog(models.Model):
     # NEW MULTI-LOGGING ENGINE
     followup_line_ids = fields.One2many('bm.followup.line', 'bm_log_id', string="Follow-up Details")
 
-    # DISABLED REQUIRED CONSTRAINTS ON LEGACY FIELDS
-    remarks = fields.Text(string="Initial Remarks", tracking=True)
-    action_taken = fields.Text(string="Initial Action History", required=False, tracking=True)
-
-    timestamp = fields.Datetime(string="Timestamp", default=fields.Datetime.now, readonly=True, tracking=True)
-    is_locked = fields.Boolean(string="Locked", compute="_compute_is_locked")
+    # UNIFIED LOG DETAILS (Legacy remarks merged into action_taken)
+    remarks = fields.Text(string="Legacy Remarks", tracking=True)
+    action_taken = fields.Text(string="Log Details", required=False, tracking=True)
 
     timestamp = fields.Datetime(string="Timestamp", default=fields.Datetime.now, readonly=True, tracking=True)
     is_locked = fields.Boolean(string="Locked", compute="_compute_is_locked")
@@ -1030,6 +1044,39 @@ class BMFollowupLog(models.Model):
         for rec in self:
             # Checks if any linked ticket is in a pending or overdue state
             rec.has_active_tickets = any(t.status in ['pending', 'overdue'] for t in rec.ticket_ids)
+
+    @api.depends('patient_id')
+    def _compute_lifetime_booked_revenue(self):
+        Enrollment = self.env['patient.enrollment']
+        for rec in self:
+            if not rec.patient_id:
+                rec.total_lifetime_paid = 0.0
+                rec.total_lifetime_therapies = 0
+                rec.paid_enrollment_count = 0
+                rec.paid_plans_badge = "0 Paid Plans"
+                continue
+            paid_enrs = Enrollment.search([
+                ('patient_id', '=', rec.patient_id.id),
+                ('payment_state', '=', 'paid'),
+                ('active', '=', True),
+            ])
+            rec.total_lifetime_paid = sum(paid_enrs.mapped('total_amount'))
+            rec.total_lifetime_therapies = sum(paid_enrs.mapped('total_sessions'))
+            count = len(paid_enrs)
+            rec.paid_enrollment_count = count
+            rec.paid_plans_badge = f"{count} Paid Plan" if count == 1 else f"{count} Paid Plans"
+
+    def init(self):
+        super().init()
+        self.env.cr.execute("""
+            UPDATE bm_followup_log
+            SET action_taken = CASE
+                WHEN COALESCE(BTRIM(action_taken), '') = '' THEN BTRIM(remarks)
+                WHEN POSITION(BTRIM(remarks) IN action_taken) > 0 THEN action_taken
+                ELSE action_taken || E'\n\nRemarks: ' || BTRIM(remarks)
+            END
+            WHERE COALESCE(BTRIM(remarks), '') != '';
+        """)
 
     @api.depends('offered_price', 'pet_discount_offered')
     def _compute_final_price(self):

@@ -18,6 +18,7 @@
         'views/res_company_views.xml',
         'views/pos_session_edit.xml',
         'views/report_invoice.xml',
+        'data/clinic_perf_cron.xml'
         # 'views/pos_session_view.xml',
     ],
     "assets": {

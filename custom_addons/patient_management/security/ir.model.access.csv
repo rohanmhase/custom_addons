@@ -75,3 +75,4 @@ access_patient_pse_feedback_user,access.patient.pse.feedback.user,model_patient_
 access_patient_pse_admin,access.patient.pse.admin,model_patient_pse,clinic_management.group_clinic_administrator,1,1,1,1
 access_patient_pse_interaction_admin,access.patient.pse.interaction.admin,model_patient_pse_interaction,clinic_management.group_clinic_administrator,1,1,1,1
 access_patient_pse_feedback_admin,access.patient.pse.feedback.admin,model_patient_pse_feedback,clinic_management.group_clinic_administrator,1,1,1,1
+access_patient_slotting_day_user,access.patient.slotting.day.user,model_patient_slotting_day,base.group_user,1,0,0,0

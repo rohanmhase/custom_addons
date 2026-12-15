@@ -362,23 +362,73 @@
                         </group>
                     </group>
 
-                    <group string="Offer Details">
-                        <group>
-                            <field name="offered_price"/>
-                            <field name="total_therapies_included"/>
-                        </group>
-                        <group style="background-color:#fff3cd; border-radius:5px; padding:10px;">
-                            <field name="pet_discount_offered" readonly="1"/>
-                            <field name="final_agreed_price" style="font-weight:bold;" readonly="1"/>
-                        </group>
+                    <group string="Booked Revenue">
+                        <div colspan="2" class="w-100">
+                            <div class="row g-3 my-1">
+                                <!-- LEFT CARD: INITIAL OFFER -->
+                                <div class="col-md-6">
+                                    <div class="h-100 p-3"
+                                         style="border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff;">
+                                        <div class="d-flex align-items-center justify-content-between mb-2 pb-2"
+                                             style="border-bottom: 1px solid #e2e8f0;">
+                                            <span class="fw-bold text-uppercase"
+                                                  style="font-size: 11px; letter-spacing: 0.06em; color: #475569;">
+                                                Initial Pitch
+                                            </span>
+                                            <span class="badge rounded-pill"
+                                                  style="background: #f1f5f9; color: #334155; font-weight: 600;">
+                                                Quoted
+                                            </span>
+                                        </div>
+                                        <group class="mb-0">
+                                            <field name="offered_price" string="Initial Offered Price"/>
+                                            <field name="total_therapies_included" string="Initial Therapies Included"/>
+                                        </group>
+                                    </div>
+                                </div>
+
+                                <!-- RIGHT CARD: LIFETIME ENROLLED (PAID) -->
+                                <div class="col-md-6">
+                                    <div class="h-100 p-3"
+                                         style="border: 1.5px solid #a7f3d0; border-radius: 10px; background: #f0fdf4;">
+                                        <div class="d-flex align-items-center justify-content-between mb-2 pb-2"
+                                             style="border-bottom: 1px solid #bbf7d0;">
+                                            <span class="fw-bold text-uppercase"
+                                                  style="font-size: 11px; letter-spacing: 0.06em; color: #065f46;">
+                                                Lifetime Booked (Paid)
+                                            </span>
+                                            <span class="badge rounded-pill px-2 py-1"
+                                                  style="background: #dcfce7; color: #166534; font-weight: 600; white-space: nowrap;">
+                                                <field name="paid_plans_badge" readonly="1" nolabel="1"/>
+                                            </span>
+                                        </div>
+                                        <group class="mb-0">
+                                            <field name="total_lifetime_paid"
+                                                   string="Total Paid Amount"
+                                                   readonly="1"
+                                                   class="fw-bold text-success"/>
+                                            <field name="total_lifetime_therapies"
+                                                   string="Total Lifetime Therapies"
+                                                   readonly="1"
+                                                   class="fw-bold"/>
+                                        </group>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- HIDDEN LEGACY PET DISCOUNT FIELDS -->
+                            <field name="pet_discount_offered" invisible="1"/>
+                            <field name="final_agreed_price" invisible="1"/>
+                        </div>
                     </group>
 
-                    <group string="Initial Log Details (Legacy)">
-                        <field name="action_taken" placeholder="Enter initial follow-up details here..." nolabel="1" colspan="2"/>
-                    </group>
-
-                    <group string="Initial Remarks (Legacy)">
-                        <field name="remarks" placeholder="Enter initial remarks or negotiation notes here..." nolabel="1" colspan="2"/>
+                    <group string="Log Details">
+                        <field name="remarks" invisible="1"/>
+                        <field name="action_taken"
+                               string="Log Details"
+                               placeholder="Enter follow-up log details and remarks here..."
+                               nolabel="1"
+                               colspan="2"/>
                     </group>
 
                     <!-- DYNAMIC EXCLAMATION ALERT BANNER -->

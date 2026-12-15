@@ -74,65 +74,27 @@
                             <field name="enrolled_for" readonly="1"/>
                         </group>
                     </group>
-                    <group string="Slotting Days">
-
-                        <!-- Everyday -->
-                        <div class="d-flex flex-wrap align-items-center"
-                             style="gap: 12px 22px; width: 100%;">
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_everyday"/>
-                                <label for="day_everyday" string="Everyday"/>
-                            </div>
-                        </div>
-
-                        <!-- Individual Days -->
-                        <div class="d-flex flex-wrap align-items-center"
-                             style="gap: 12px 22px; width: 100%;">
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_mon" readonly="day_everyday" force_save="1"/>
-                                <label for="day_mon" string="Mon"/>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_tue" readonly="day_everyday" force_save="1"/>
-                                <label for="day_tue" string="Tue"/>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_wed" readonly="day_everyday" force_save="1"/>
-                                <label for="day_wed" string="Wed"/>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_thu" readonly="day_everyday" force_save="1"/>
-                                <label for="day_thu" string="Thu"/>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_fri" readonly="day_everyday" force_save="1"/>
-                                <label for="day_fri" string="Fri"/>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_sat" readonly="day_everyday" force_save="1"/>
-                                <label for="day_sat" string="Sat"/>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1">
-                                <field name="day_sun" readonly="day_everyday" force_save="1"/>
-                                <label for="day_sun" string="Sun"/>
-                            </div>
-
-                        </div>
-
-                        <!-- Stored concatenated result -->
-                        <group class="mt-2">
-                            <field name="slotting_days"
-                                   string="Selected Days"
-                                   readonly="1"/>
+                    <group string="Slotting Schedule">
+                        <group>
+                            <field name="slotting_frequency" required="1"/>
                         </group>
-
+                        <group>
+                            <field name="slotting_day_ids"
+                                   widget="many2many_tags"
+                                   options="{'no_create': True, 'no_open': True}"
+                                   readonly="slotting_frequency == 'everyday'"
+                                   force_save="1"
+                                   placeholder="Choose days..."
+                                   required="1"/>
+                        </group>
+                        <field name="day_everyday" invisible="1"/>
+                        <field name="day_mon" invisible="1"/>
+                        <field name="day_tue" invisible="1"/>
+                        <field name="day_wed" invisible="1"/>
+                        <field name="day_thu" invisible="1"/>
+                        <field name="day_fri" invisible="1"/>
+                        <field name="day_sat" invisible="1"/>
+                        <field name="day_sun" invisible="1"/>
                     </group>
 
                     <group string="Enrollment Summary">

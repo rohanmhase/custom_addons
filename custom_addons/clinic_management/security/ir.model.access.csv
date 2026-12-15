@@ -5,3 +5,6 @@ access_clinic_dashboard_administrator,access.clinic.dashboard.administrator,mode
 access_clinic_dashboard_user,access.clinic.dashboard.user,model_clinic_dashboard,group_clinic_user,1,1,1,0
 pos_session_edit,pos.session.edit,model_pos_session_edit,clinic_management.group_clinic_administrator,1,1,1,1
 access_clinic_region_administrator,access.clinic.region.administrator,model_clinic_region,group_clinic_administrator,1,1,1,1
+access_clinic_monthly_performance_admin,access.clinic.monthly.performance.admin,model_clinic_monthly_performance,group_clinic_administrator,1,1,1,1
+access_clinic_monthly_performance_user,access.clinic.monthly.performance.user,model_clinic_monthly_performance,group_clinic_user,1,0,0,0
+access_clinic_metabase_config_admin,access.clinic.metabase.config.admin,model_clinic_metabase_config,group_clinic_administrator,1,1,1,1

@@ -3,6 +3,38 @@ from datetime import datetime, timedelta, date
 from odoo.exceptions import UserError, ValidationError
 
 
+class PatientSlottingDay(models.Model):
+    _name = 'patient.slotting.day'
+    _description = 'Slotting Day Option'
+    _order = 'sequence, id'
+
+    sequence = fields.Integer(default=10)
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    _sql_constraints = [
+        ('uniq_slotting_day_code', 'UNIQUE(code)', 'Slotting day code must be unique.'),
+    ]
+
+    def init(self):
+        super().init()
+        days = [
+            (1, 'day_mon', 'Mon'),
+            (2, 'day_tue', 'Tue'),
+            (3, 'day_wed', 'Wed'),
+            (4, 'day_thu', 'Thu'),
+            (5, 'day_fri', 'Fri'),
+            (6, 'day_sat', 'Sat'),
+            (7, 'day_sun', 'Sun'),
+        ]
+        for seq, code, name in days:
+            rec = self.search([('code', '=', code)], limit=1)
+            if not rec:
+                self.create({'sequence': seq, 'code': code, 'name': name})
+            elif rec.name != name or rec.sequence != seq:
+                rec.write({'sequence': seq, 'name': name})
+
+
 class Enrollment(models.Model):
     _name = 'patient.enrollment'
     _description = 'Patient Enrollment'
@@ -34,14 +66,33 @@ class Enrollment(models.Model):
     pain_other = fields.Boolean(string="Other Therapy")
     pain_multi = fields.Boolean(string="Multi-Joint Therapy")
     enrolled_for = fields.Char(string="Enrolled For", compute="_compute_enrolled_for", store=True, tracking=True)
-    day_everyday = fields.Boolean(string="Everyday")
-    day_mon = fields.Boolean(string="Mon")
-    day_tue = fields.Boolean(string="Tue")
-    day_wed = fields.Boolean(string="Wed")
-    day_thu = fields.Boolean(string="Thu")
-    day_fri = fields.Boolean(string="Fri")
-    day_sat = fields.Boolean(string="Sat")
-    day_sun = fields.Boolean(string="Sun")
+    @api.model
+    def _default_slotting_day_ids(self):
+        return self.env['patient.slotting.day'].search([])
+
+    slotting_frequency = fields.Selection([
+        ('everyday', 'Everyday'),
+        ('once', 'Once a week'),
+        ('twice', 'Twice a week'),
+        ('thrice', 'Thrice a week'),
+        ('custom', 'Custom'),
+    ], string="Repeat", default='everyday', tracking=True)
+    slotting_day_ids = fields.Many2many(
+        'patient.slotting.day',
+        'patient_enrollment_slotting_day_rel',
+        'enrollment_id',
+        'day_id',
+        string="Days",
+        default=_default_slotting_day_ids,
+    )
+    day_everyday = fields.Boolean(string="Everyday", default=True)
+    day_mon = fields.Boolean(string="Mon", default=True)
+    day_tue = fields.Boolean(string="Tue", default=True)
+    day_wed = fields.Boolean(string="Wed", default=True)
+    day_thu = fields.Boolean(string="Thu", default=True)
+    day_fri = fields.Boolean(string="Fri", default=True)
+    day_sat = fields.Boolean(string="Sat", default=True)
+    day_sun = fields.Boolean(string="Sun", default=True)
 
     slotting_days = fields.Char(
         string="Slotting Days",
@@ -116,10 +167,26 @@ class Enrollment(models.Model):
             if status_needs_update and rec.id:
                 rec._update_patient_status()
 
+    def _sync_day_booleans_from_tags(self):
+        Day = self.env['patient.slotting.day']
+        all_days = Day.search([])
+        for rec in self:
+            if rec.slotting_frequency == 'everyday':
+                vals = {'day_everyday': True, **{f: True for f in self._DAY_FIELDS}}
+                if len(rec.slotting_day_ids) != 7 and all_days:
+                    vals['slotting_day_ids'] = [(6, 0, all_days.ids)]
+            else:
+                codes = set(rec.slotting_day_ids.mapped('code'))
+                vals = {f: (f in codes) for f in self._DAY_FIELDS}
+                vals['day_everyday'] = (len(codes) == 7)
+            diff = {k: v for k, v in vals.items() if k == 'slotting_day_ids' or getattr(rec, k) != v}
+            if diff:
+                super(Enrollment, rec).write(diff)
+
     @api.model
     def create(self, vals):
-
         rec = super().create(vals)
+        rec._sync_day_booleans_from_tags()
 
         rec._update_patient_status()
 
@@ -238,6 +305,8 @@ class Enrollment(models.Model):
 
         # ONLY these user-editable fields may change after payment
         allowed_paid_slotting_fields = {
+            'slotting_frequency',
+            'slotting_day_ids',
             'day_everyday',
             'day_mon',
             'day_tue',
@@ -298,6 +367,9 @@ class Enrollment(models.Model):
 
         res = super(Enrollment, self).write(vals)
 
+        if any(k in vals for k in ('slotting_frequency', 'slotting_day_ids')):
+            self._sync_day_booleans_from_tags()
+
         for rec in self:
 
             if rec.patient_id:
@@ -351,53 +423,124 @@ class Enrollment(models.Model):
 
             rec.slotting_days = ", ".join(selected_days)
 
+    _DAY_FIELDS = ('day_mon', 'day_tue', 'day_wed', 'day_thu', 'day_fri', 'day_sat', 'day_sun')
+
+    @api.onchange('slotting_frequency')
+    def _onchange_slotting_frequency(self):
+        Day = self.env['patient.slotting.day']
+        for rec in self:
+            if rec.slotting_frequency == 'everyday':
+                rec.day_everyday = True
+                for fname in self._DAY_FIELDS:
+                    setattr(rec, fname, True)
+                rec.slotting_day_ids = Day.search([])
+            else:
+                was_all_seven = rec.day_everyday or len(rec.slotting_day_ids) == 7 or all(
+                    getattr(rec, f) for f in self._DAY_FIELDS
+                )
+                rec.day_everyday = False
+                if was_all_seven:
+                    for fname in self._DAY_FIELDS:
+                        setattr(rec, fname, False)
+                    rec.slotting_day_ids = Day.browse()
+
+    @api.onchange('slotting_day_ids')
+    def _onchange_slotting_day_ids(self):
+        for rec in self:
+            codes = set(rec.slotting_day_ids.mapped('code'))
+            for fname in self._DAY_FIELDS:
+                setattr(rec, fname, fname in codes)
+            rec.day_everyday = (len(codes) == 7)
+
     @api.onchange('day_everyday')
     def _onchange_day_everyday(self):
+        Day = self.env['patient.slotting.day']
         for rec in self:
             if rec.day_everyday:
-                rec.day_mon = True
-                rec.day_tue = True
-                rec.day_wed = True
-                rec.day_thu = True
-                rec.day_fri = True
-                rec.day_sat = True
-                rec.day_sun = True
-            else:
-                rec.day_mon = False
-                rec.day_tue = False
-                rec.day_wed = False
-                rec.day_thu = False
-                rec.day_fri = False
-                rec.day_sat = False
-                rec.day_sun = False
+                rec.slotting_frequency = 'everyday'
+                for fname in self._DAY_FIELDS:
+                    setattr(rec, fname, True)
+                rec.slotting_day_ids = Day.search([])
+            elif rec.slotting_frequency == 'everyday':
+                rec.slotting_frequency = 'custom'
+                for fname in self._DAY_FIELDS:
+                    setattr(rec, fname, False)
+                rec.slotting_day_ids = Day.browse()
 
     @api.onchange(
         'day_mon', 'day_tue', 'day_wed', 'day_thu',
         'day_fri', 'day_sat', 'day_sun'
     )
     def _onchange_individual_slotting_days(self):
+        Day = self.env['patient.slotting.day']
         for rec in self:
-            all_selected = all([
-                rec.day_mon, rec.day_tue, rec.day_wed, rec.day_thu,
-                rec.day_fri, rec.day_sat, rec.day_sun,
-            ])
-            rec.day_everyday = all_selected
+            active_codes = [f for f in self._DAY_FIELDS if getattr(rec, f)]
+            rec.day_everyday = (len(active_codes) == 7)
+            rec.slotting_day_ids = Day.search([('code', 'in', active_codes)])
+
+    def init(self):
+        super().init()
+        self.env['patient.slotting.day'].init()
+        self.env.cr.execute("""
+            UPDATE patient_enrollment
+            SET slotting_frequency = CASE
+                WHEN day_everyday IS TRUE OR (
+                    COALESCE(day_mon::int,0)+COALESCE(day_tue::int,0)+COALESCE(day_wed::int,0)+
+                    COALESCE(day_thu::int,0)+COALESCE(day_fri::int,0)+COALESCE(day_sat::int,0)+COALESCE(day_sun::int,0)
+                ) = 7 THEN 'everyday'
+                WHEN (
+                    COALESCE(day_mon::int,0)+COALESCE(day_tue::int,0)+COALESCE(day_wed::int,0)+
+                    COALESCE(day_thu::int,0)+COALESCE(day_fri::int,0)+COALESCE(day_sat::int,0)+COALESCE(day_sun::int,0)
+                ) = 1 THEN 'once'
+                WHEN (
+                    COALESCE(day_mon::int,0)+COALESCE(day_tue::int,0)+COALESCE(day_wed::int,0)+
+                    COALESCE(day_thu::int,0)+COALESCE(day_fri::int,0)+COALESCE(day_sat::int,0)+COALESCE(day_sun::int,0)
+                ) = 2 THEN 'twice'
+                WHEN (
+                    COALESCE(day_mon::int,0)+COALESCE(day_tue::int,0)+COALESCE(day_wed::int,0)+
+                    COALESCE(day_thu::int,0)+COALESCE(day_fri::int,0)+COALESCE(day_sat::int,0)+COALESCE(day_sun::int,0)
+                ) = 3 THEN 'thrice'
+                ELSE 'custom'
+            END
+            WHERE slotting_frequency IS NULL;
+        """)
+        self.env.cr.execute("""
+            INSERT INTO patient_enrollment_slotting_day_rel (enrollment_id, day_id)
+            SELECT e.id, d.id
+            FROM patient_enrollment e
+            JOIN patient_slotting_day d ON (
+                (d.code = 'day_mon' AND (e.day_mon IS TRUE OR e.day_everyday IS TRUE)) OR
+                (d.code = 'day_tue' AND (e.day_tue IS TRUE OR e.day_everyday IS TRUE)) OR
+                (d.code = 'day_wed' AND (e.day_wed IS TRUE OR e.day_everyday IS TRUE)) OR
+                (d.code = 'day_thu' AND (e.day_thu IS TRUE OR e.day_everyday IS TRUE)) OR
+                (d.code = 'day_fri' AND (e.day_fri IS TRUE OR e.day_everyday IS TRUE)) OR
+                (d.code = 'day_sat' AND (e.day_sat IS TRUE OR e.day_everyday IS TRUE)) OR
+                (d.code = 'day_sun' AND (e.day_sun IS TRUE OR e.day_everyday IS TRUE))
+            )
+            ON CONFLICT DO NOTHING;
+        """)
 
     @api.constrains(
         'total_sessions',
+        'slotting_frequency',
+        'slotting_day_ids',
         'day_everyday',
         'day_mon', 'day_tue', 'day_wed', 'day_thu',
         'day_fri', 'day_sat', 'day_sun'
     )
     def _check_slotting_days_required(self):
+        expected_counts = {'once': 1, 'twice': 2, 'thrice': 3}
         for rec in self:
+            if not rec.slotting_frequency:
+                raise ValidationError(_("Please select a Repeat schedule."))
             if rec.total_sessions >= 1:
-                if not any([
-                    rec.day_everyday,
-                    rec.day_mon, rec.day_tue, rec.day_wed, rec.day_thu,
-                    rec.day_fri, rec.day_sat, rec.day_sun,
-                ]):
+                selected_count = sum(1 for f in self._DAY_FIELDS if getattr(rec, f))
+                if not rec.day_everyday and selected_count == 0:
                     raise ValidationError(_("Please select at least one Slotting Day."))
+                expected = expected_counts.get(rec.slotting_frequency)
+                if expected and selected_count != expected:
+                    label = dict(rec._fields['slotting_frequency'].selection).get(rec.slotting_frequency)
+                    raise ValidationError(_("'%s' requires selecting exactly %s day(s).") % (label, expected))
 
     # @api.constrains('used_sessions', 'total_sessions')
     # def _check_used_sessions(self):
