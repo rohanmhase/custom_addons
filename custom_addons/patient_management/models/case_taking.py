@@ -45,11 +45,101 @@ class CaseTaking(models.Model):
     diagnosis = fields.Char(string="Diagnosis", required=True)
     adv_investigation = fields.Char(string="Adv Investigation", required=True)
     adv_treatment = fields.Char(string="Adv Treatment", required=True)
-    adv_rx = fields.Char(string="Advise Rx", required=True)
-    treatment = fields.Char(string="Treatment", required=True)
+    MILESTONE_SELECTION = [
+        ('1_5', '1-5'),
+        ('5_10', '5-10'),
+        ('10_15', '10-15'),
+        ('15_20', '15-20'),
+        ('20_25', '20-25'),
+        ('25_30', '25-30'),
+        ('30_35', '30-35'),
+        ('35_40', '35-40'),
+        ('40_45', '40-45'),
+        ('45_50', '45-50'),
+        ('50_55', '50-55'),
+        ('55_60', '55-60'),
+        ('60_65', '60-65'),
+        ('65_70', '65-70'),
+        ('70_75', '70-75'),
+        ('75_80', '75-80'),
+        ('80_plus', '80+'),
+    ]
+    adv_rx = fields.Char(string="Advise Rx")
+    treatment = fields.Char(string="Treatment")
     notes = fields.Char(string="Notes")
     active = fields.Boolean(default=True)
 
+    XRAY_CHANGE_SELECTION = [
+        ('20_therapies', 'Change Promised After 20 Therapies'),
+        ('40_therapies', 'Change Promised After 40 Therapies'),
+        ('60_therapies', 'Change Promised After 60 Therapies'),
+        ('80_therapies', 'Change Promised After 80 Therapies'),
+    ]
+
+    assurance_milestone = fields.Selection(MILESTONE_SELECTION, string="Milestone")
+    assurance_guess_state = fields.Selection([
+        ('improvement', 'Improvement'),
+    ], string="Guess State")
+
+    # Numeric improvement percentages & X-Ray milestone promised to patient
+    swelling_improvement_pct = fields.Integer(string="Swelling Improvement (%)")
+    pain_relief_improvement_pct = fields.Integer(string="Pain Relief Improvement (%)")
+    stiffness_improvement_pct = fields.Integer(string="Stiffness Improvement (%)")
+    xray_change_milestone = fields.Selection(XRAY_CHANGE_SELECTION, string="X-Ray Changes")
+
+    # Preserved legacy boolean columns (auto-synced for backward compatibility)
+    outcome_swelling = fields.Boolean(string="Swelling")
+    outcome_pain_relief = fields.Boolean(string="Pain Relief")
+    outcome_stiffness = fields.Boolean(string="Stiffness")
+    outcome_xray_changes = fields.Boolean(string="X-Ray Changes")
+
+    @api.constrains(
+        'assurance_milestone',
+        'swelling_improvement_pct',
+        'pain_relief_improvement_pct',
+        'stiffness_improvement_pct',
+        'xray_change_milestone',
+    )
+    def _check_mandatory_assurance(self):
+        for rec in self:
+            if not rec.assurance_milestone:
+                raise ValidationError("Assurance: Please select a Milestone before saving.")
+            for label, val in (
+                ("Swelling", rec.swelling_improvement_pct),
+                ("Pain Relief", rec.pain_relief_improvement_pct),
+                ("Stiffness", rec.stiffness_improvement_pct),
+            ):
+                if val is None or val < 0 or val > 100:
+                    raise ValidationError(f"Assurance: {label} improvement percentage must be between 0 and 100.")
+            if not any([
+                (rec.swelling_improvement_pct or 0) > 0,
+                (rec.pain_relief_improvement_pct or 0) > 0,
+                (rec.stiffness_improvement_pct or 0) > 0,
+            ]):
+                raise ValidationError(
+                    "Assurance: Enter a promised improvement percentage (> 0%) for at least one of Swelling, Pain Relief, or Stiffness."
+                )
+            if not rec.xray_change_milestone:
+                raise ValidationError("Assurance: Please select the X-Ray Changes milestone.")
+
+    @api.onchange(
+        'assurance_milestone',
+        'swelling_improvement_pct',
+        'pain_relief_improvement_pct',
+        'stiffness_improvement_pct',
+        'xray_change_milestone',
+    )
+    def _onchange_assurance_fields(self):
+        for rec in self:
+            if not rec.assurance_milestone:
+                rec.swelling_improvement_pct = 0
+                rec.pain_relief_improvement_pct = 0
+                rec.stiffness_improvement_pct = 0
+                rec.xray_change_milestone = False
+            rec.outcome_swelling = bool((rec.swelling_improvement_pct or 0) > 0)
+            rec.outcome_pain_relief = bool((rec.pain_relief_improvement_pct or 0) > 0)
+            rec.outcome_stiffness = bool((rec.stiffness_improvement_pct or 0) > 0)
+            rec.outcome_xray_changes = bool(rec.xray_change_milestone)
 
     def _ist_date(self):
 

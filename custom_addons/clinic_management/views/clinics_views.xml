@@ -9,28 +9,97 @@
             <kanban>
                 <field name="id"/>
                 <field name="name"/>
-                <field name="address"/>
                 <field name="code"/>
-                <field name="phone"/>
+                <field name="monthly_target"/>
+                <field name="monthly_achieved"/>
+                <field name="target_pct"/>
+                <field name="ppc"/>
+                <field name="recovery"/>
+                <field name="happiness_score"/>
+                <field name="pptc"/>
+                <field name="npc"/>
+                <field name="ext_1_20"/>
+                <field name="ext_20_plus"/>
+                <field name="conversions"/>
 
                 <templates>
                     <t t-name="kanban-box">
-                        <div class="o_kanban_card">
-                            <a type="action"
-                               name="patient_management.action_patient"
-                               context="{'search_default_clinic_id': id, 'default_clinic_id': id}">
-                                <strong>
-                                    <field name="name"/>
-                                </strong>
-                            </a>
-                            <div>
-                                <field name="code"/>
+                        <div class="bg-white p-0 overflow-hidden"
+                             style="border: 1.5px solid #cbd5e1; border-radius: 10px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08); font-variant-numeric: tabular-nums;">
+                            <!-- 1. High-Contrast Header Band -->
+                            <div class="px-3 py-2 d-flex justify-content-between align-items-center gap-2"
+                                 style="background: #71639e; border-bottom: 1px solid #0f172a;">
+                                <a type="action"
+                                   name="patient_management.action_patient"
+                                   context="{'search_default_clinic_id': id, 'default_clinic_id': id}"
+                                   class="text-decoration-none text-truncate"
+                                   t-att-title="record.name.value">
+                                    <strong style="color: #ffffff; font-size: 13px; font-weight: 600; letter-spacing: 0.1px;">
+                                        <field name="name"/>
+                                    </strong>
+                                </a>
+                                <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; color: #f8fafc; background: #334155; border: 1px solid #475569; border-radius: 5px; padding: 1px 7px; white-space: nowrap;">
+                                    <field name="code"/>
+                                </span>
                             </div>
-                            <div>
-                                <field name="address"/>
+
+                            <!-- 2. Revenue Target vs Achieved Band -->
+                            <div class="px-3 py-2" style="background: #ffffff; border-bottom: 1px solid #cbd5e1;">
+                                <div class="d-flex justify-content-between align-items-baseline" style="font-size: 12px;">
+                                    <div>
+                                        <span style="color: #64748b; font-size: 11px; font-weight: 500;">Target </span>
+                                        <span style="font-weight: 700; color: #0f172a;"><field name="monthly_target"/></span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div>
+                                            <span style="color: #64748b; font-size: 11px; font-weight: 500;">Achieved </span>
+                                            <span style="font-weight: 700; color: #047857;"><field name="monthly_achieved"/></span>
+                                        </div>
+                                        <span style="font-size: 10.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 999px; padding: 1px 7px;">
+                                            <t t-esc="record.target_pct.raw_value || 0"/>%
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="progress mt-2" style="height: 5px; background-color: #e2e8f0; border-radius: 999px;">
+                                    <div class="progress-bar" role="progressbar"
+                                         t-attf-style="width: #{record.target_pct.raw_value || 0}%; background-color: #0f766e; border-radius: 999px;"/>
+                                </div>
                             </div>
-                            <div>
-                                <field name="phone"/>
+
+                            <!-- 3. Crisp 4x2 Hairline Metric Grid -->
+                            <div style="display: grid; grid-template-columns: repeat(4, 1fr); background: #cbd5e1; gap: 1px;">
+                                <div class="bg-white px-2 py-2">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">PPC</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ppc"/></div>
+                                </div>
+                                <div class="bg-white px-2 py-2">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">Recovery</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="recovery"/></div>
+                                </div>
+                                <div class="bg-white px-2 py-2">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">Happiness</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="happiness_score"/></div>
+                                </div>
+                                <div class="bg-white px-2 py-2">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">PPTC</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="pptc"/></div>
+                                </div>
+                                <div class="px-2 py-2" style="background: #f8fafc;">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">NPC</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="npc"/></div>
+                                </div>
+                                <div class="px-2 py-2" style="background: #f8fafc;">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">Conv.</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="conversions"/></div>
+                                </div>
+                                <div class="px-2 py-2" style="background: #f8fafc;">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 1–20</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_1_20"/></div>
+                                </div>
+                                <div class="px-2 py-2" style="background: #f8fafc;">
+                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 20+</div>
+                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_20_plus"/></div>
+                                </div>
                             </div>
                         </div>
                     </t>
@@ -57,20 +126,60 @@
         <field name="model">clinic.clinic</field>
         <field name="arch" type="xml">
             <form>
-                <header><button name="action_open_clinic_dashboard"
-        type="object"
-        string="Clinic Dashboard"
-        class="oe_highlight"/></header>
+                <header>
+                    <button name="action_open_clinic_dashboard"
+                            type="object"
+                            string="Clinic Dashboard"
+                            class="oe_highlight"/>
+                    <button name="action_sync_metabase_performance"
+                            type="object"
+                            string="Sync Metabase KPIs"
+                            groups="clinic_management.group_clinic_administrator"/>
+                </header>
                 <sheet>
                     <group>
-                        <field name="name"/>
-                        <field name="code"/>
-                        <field name="address"/>
-                        <field name="phone"/>
-                        <field name="region_id"/>
-                        <field name="is_sub_clinic"/>
-                        <field name="is_closed"/>
+                        <group string="Clinic Details">
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="address"/>
+                            <field name="phone"/>
+                            <field name="region_id"/>
+                            <field name="is_sub_clinic"/>
+                            <field name="is_closed"/>
+                        </group>
+                        <group string="Current Month Performance">
+                            <field name="monthly_target" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="monthly_target" readonly="1" groups="!clinic_management.group_clinic_administrator"/>
+                            <field name="monthly_achieved" readonly="1"/>
+                            <field name="ppc" readonly="1"/>
+                            <field name="recovery" readonly="1"/>
+                            <field name="happiness_score" readonly="1"/>
+                            <field name="pptc" readonly="1"/>
+                            <field name="npc" readonly="1"/>
+                            <field name="conversions" readonly="1"/>
+                            <field name="ext_1_20" readonly="1"/>
+                            <field name="ext_20_plus" readonly="1"/>
+                        </group>
                     </group>
+                    <notebook>
+                        <page string="Monthly History">
+                            <field name="performance_history_ids" readonly="1">
+                                <tree>
+                                    <field name="month_date"/>
+                                    <field name="target_amount"/>
+                                    <field name="achieved_amount"/>
+                                    <field name="ppc"/>
+                                    <field name="recovery"/>
+                                    <field name="happiness_score"/>
+                                    <field name="pptc"/>
+                                    <field name="npc"/>
+                                    <field name="conversions"/>
+                                    <field name="ext_1_20"/>
+                                    <field name="ext_20_plus"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
                 </sheet>
             </form>
         </field>
@@ -82,5 +191,69 @@
         <field name="view_mode">kanban,tree,form</field>
     </record>
 
-    <menuitem id="menu_clinic" parent="menu_clinic_root" action="action_clinic"/>
+    <menuitem id="menu_clinic" parent="menu_clinic_root" sequence="10" action="action_clinic"/>
+
+    <!-- Admin-Only Metabase Connector -->
+    <record id="view_clinic_metabase_config_tree" model="ir.ui.view">
+        <field name="name">clinic.metabase.config.tree</field>
+        <field name="model">clinic.metabase.config</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="auth_mode"/>
+                <field name="card_id"/>
+                <field name="last_sync"/>
+                <field name="active"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_clinic_metabase_config_form" model="ir.ui.view">
+        <field name="name">clinic.metabase.config.form</field>
+        <field name="model">clinic.metabase.config</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_sync_now"
+                            type="object"
+                            string="Sync Metabase Now"
+                            class="oe_highlight"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Connection Settings">
+                            <field name="name"/>
+                            <field name="auth_mode"/>
+                            <field name="active"/>
+                            <field name="last_sync"/>
+                        </group>
+                        <group string="Metabase Credentials">
+                            <field name="base_url" invisible="auth_mode != 'api_key'" required="auth_mode == 'api_key'"/>
+                            <field name="api_key" password="True" invisible="auth_mode != 'api_key'" required="auth_mode == 'api_key'"/>
+                            <field name="card_id" invisible="auth_mode != 'api_key'" required="auth_mode == 'api_key'"/>
+                            <field name="public_json_url" invisible="auth_mode != 'public_url'" required="auth_mode == 'public_url'"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info mt-3" role="alert">
+                        Expected Metabase table columns: <strong>clinic_code</strong> (matching VSH, KAM, ANW, GOR, DAD),
+                        <strong>ppc</strong>, <strong>recovery</strong>, <strong>happiness_score</strong>, <strong>pptc</strong>,
+                        <strong>npc</strong>, <strong>conversions</strong>, <strong>ext_1_20</strong>, and <strong>ext_20_plus</strong>.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_clinic_metabase_config" model="ir.actions.act_window">
+        <field name="name">Metabase Connector</field>
+        <field name="res_model">clinic.metabase.config</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <menuitem id="menu_clinic_metabase_config"
+              name="Metabase Connector"
+              parent="menu_clinic_root"
+              sequence="90"
+              groups="clinic_management.group_clinic_administrator"
+              action="action_clinic_metabase_config"/>
 </odoo>

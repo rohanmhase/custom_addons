@@ -210,17 +210,119 @@
                             </tbody>
                         </table>
                     </sheet>
-                    <sheet>
-                        <group>
-                            <field name="diet"/>
-                            <field name="diagnosis"/>
-                            <field name="adv_investigation"/>
-                            <field name="adv_treatment"/>
-                            <field name="adv_rx"/>
-                            <field name="treatment"/>
-                            <field name="notes"/>
-                        </group>
-                    </sheet>
+
+                    <group>
+                        <field name="diet"/>
+                        <field name="diagnosis"/>
+                        <field name="adv_investigation"/>
+                        <field name="adv_treatment"/>
+                    </group>
+
+                    <div class="my-3 overflow-hidden"
+                         style="border: 2px solid #71639e; border-radius: 10px; background: #faf8ff;">
+                        <div class="px-3 py-2 d-flex justify-content-between align-items-center"
+                             style="background: #71639e; color: #ffffff;">
+                            <span class="fw-bold text-uppercase" style="font-size: 13px; letter-spacing: 0.05em;">
+                                Assurance &amp; Promised Outcomes *
+                            </span>
+                            <span class="badge rounded-pill"
+                                  style="background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700;">
+                                Mandatory Section
+                            </span>
+                        </div>
+
+                        <div class="p-3">
+                            <group class="mb-2">
+                                <field name="assurance_milestone"
+                                       string="Milestone *"
+                                       required="1"
+                                       placeholder="Select therapy milestone..."/>
+                            </group>
+
+                            <div invisible="not assurance_milestone" class="mt-2">
+                                <table class="o_group o_inner_table mb-0"
+                                       style="width: 100%; border: 1px solid #cbd5e1; border-collapse: collapse; background: #ffffff;">
+                                    <thead>
+                                        <tr style="background-color: #ede9fe; color: #1e1b4b;">
+                                            <th style="border: 1px solid #cbd5e1; padding: 8px 12px; width: 35%; font-weight: 700;">
+                                                Outcome Parameter *
+                                            </th>
+                                            <th style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 700;">
+                                                Percentage / Change Promised *
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
+                                                Swelling *
+                                            </td>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
+                                                <div class="d-inline-flex align-items-center gap-2">
+                                                    <field name="swelling_improvement_pct"
+                                                           nolabel="1"
+                                                           required="assurance_milestone"
+                                                           style="width: 90px;"/>
+                                                    <span class="fw-bold text-muted">% improvement</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
+                                                Pain Relief *
+                                            </td>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
+                                                <div class="d-inline-flex align-items-center gap-2">
+                                                    <field name="pain_relief_improvement_pct"
+                                                           nolabel="1"
+                                                           required="assurance_milestone"
+                                                           style="width: 90px;"/>
+                                                    <span class="fw-bold text-muted">% improvement</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
+                                                Stiffness *
+                                            </td>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
+                                                <div class="d-inline-flex align-items-center gap-2">
+                                                    <field name="stiffness_improvement_pct"
+                                                           nolabel="1"
+                                                           required="assurance_milestone"
+                                                           style="width: 90px;"/>
+                                                    <span class="fw-bold text-muted">% improvement</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
+                                                X-Ray Changes *
+                                            </td>
+                                            <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
+                                                <field name="xray_change_milestone"
+                                                       nolabel="1"
+                                                       required="assurance_milestone"
+                                                       placeholder="Select X-Ray change milestone..."/>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Keep legacy booleans in view invisibly so onchange sync works -->
+                            <field name="outcome_swelling" invisible="1"/>
+                            <field name="outcome_pain_relief" invisible="1"/>
+                            <field name="outcome_stiffness" invisible="1"/>
+                            <field name="outcome_xray_changes" invisible="1"/>
+                        </div>
+                    </div>
+
+                    <group>
+                        <field name="adv_rx" invisible="1"/>
+                        <field name="treatment" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
                 </sheet>
             </form>
         </field>
