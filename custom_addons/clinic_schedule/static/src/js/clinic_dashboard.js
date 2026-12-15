@@ -86,8 +86,8 @@ export class ClinicMatrixDashboard extends Component {
             yesterdayUnresolved: [],
             isYesterdayModalOpen: false,
             yesterdayBusyId: null,
-            yesterdayDoctorIssueAppId: null,
-            yesterdayDoctorIssueNotes: "", 
+            yesterdayClinicIssueAppId: null,
+            yesterdayClinicIssueNotes: "", 
             isRemovalReasonModalOpen: false,
             removalTargetAppId: null,
             removalTargetPatientName: "",
@@ -693,37 +693,37 @@ export class ClinicMatrixDashboard extends Component {
 
     closeYesterdayModal() {
         this.state.isYesterdayModalOpen = false;
-        this.state.yesterdayDoctorIssueAppId = null;
-        this.state.yesterdayDoctorIssueNotes = "";
+        this.state.yesterdayClinicIssueAppId = null;
+        this.state.yesterdayClinicIssueNotes = "";
     }
 
-    openDoctorIssueInput(appId) {
-        this.state.yesterdayDoctorIssueAppId = appId;
-        this.state.yesterdayDoctorIssueNotes = "";
+    openClinicIssueInput(appId) {
+        this.state.yesterdayClinicIssueAppId = appId;
+        this.state.yesterdayClinicIssueNotes = "";
     }
 
-    cancelDoctorIssueInput() {
-        this.state.yesterdayDoctorIssueAppId = null;
-        this.state.yesterdayDoctorIssueNotes = "";
+    cancelClinicIssueInput() {
+        this.state.yesterdayClinicIssueAppId = null;
+        this.state.yesterdayClinicIssueNotes = "";
     }
 
-    onDoctorIssueKeydown(ev, appId) {
+    onClinicIssueKeydown(ev, appId) {
         if (ev.key === "Enter") {
             ev.preventDefault();
-            this.submitDoctorIssue(appId);
+            this.submitClinicIssue(appId);
         }
     }
 
-    async submitDoctorIssue(appId) {
-        const notes = (this.state.yesterdayDoctorIssueNotes || "").trim();
+    async submitClinicIssue(appId) {
+        const notes = (this.state.yesterdayClinicIssueNotes || "").trim();
         if (!notes) {
-            this.notificationService.add("Please type the Doctor Issue before saving.", {type: "warning"});
+            this.notificationService.add("Please type the Clinic Issue before saving.", {type: "warning"});
             return;
         }
-        await this.resolveYesterdayNoShow(appId, "doctor_issue", notes);
-        if (this.state.yesterdayDoctorIssueAppId === appId) {
-            this.state.yesterdayDoctorIssueAppId = null;
-            this.state.yesterdayDoctorIssueNotes = "";
+        await this.resolveYesterdayNoShow(appId, "clinic_issue", notes);
+        if (this.state.yesterdayClinicIssueAppId === appId) {
+            this.state.yesterdayClinicIssueAppId = null;
+            this.state.yesterdayClinicIssueNotes = "";
         }
     }
 
