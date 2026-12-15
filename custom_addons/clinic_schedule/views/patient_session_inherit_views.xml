@@ -33,10 +33,7 @@
                 <attribute name="domain">
                     [
                         ('active', '=', True),
-                        '|', '|',
-                        ('allowed_branch_ids', 'in', clinic_id),
-                        ('base_branch_id', '=', clinic_id),
-                        ('name', '=ilike', 'Self')
+                        ('allowed_branch_ids', 'in', clinic_id)
                     ]
                 </attribute>
 
@@ -52,5 +49,3 @@
         </field>
 
     </record>
-
-</odoo>
