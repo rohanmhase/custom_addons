@@ -33,7 +33,10 @@
                 <attribute name="domain">
                     [
                         ('active', '=', True),
-                        ('allowed_branch_ids', 'in', clinic_id)
+                        '|', '|',
+                        ('allowed_branch_ids', 'in', clinic_id),
+                        ('base_branch_id', '=', clinic_id),
+                        ('name', '=ilike', 'Self')
                     ]
                 </attribute>
 
