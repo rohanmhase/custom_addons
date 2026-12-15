@@ -284,7 +284,7 @@ class ClinicScheduleAppointment(models.Model):
         ('therapist_travel_issue', 'Therapist Travel / Transportation Issue'),
         ('patient_travel_issue', 'Patient Travel / Transportation Issue'),
         ('uninformed_absenteeism_therapist', 'Uninformed Absenteeism (Therapist)'),
-        ('doctor_issue', 'Doctor Issue'),
+        ('clinic_issue', 'Clinic Issue'),
     ]
     removal_reason = fields.Selection(
         REMOVAL_REASON_SELECTION,
@@ -1151,20 +1151,20 @@ class ClinicScheduleAppointment(models.Model):
 
     @api.model
     def action_resolve_yesterday_noshow(self, app_id, noshow_type, doctor_issue_notes=""):
-        """Marks yesterday's unresolved session as Patient No-Show, Therapist No-Show, or Doctor Issue."""
+        """Marks yesterday's unresolved session as Patient No-Show, Therapist No-Show, or Clinic Issue."""
         app = self.browse(int(app_id))
         if not app.exists():
             return {'status': 'warning', 'message': _('Appointment not found.')}
 
-        if noshow_type not in ('patient_no_show', 'therapist_no_show', 'doctor_issue'):
-            raise ValidationError(_("Select Patient No-Show, Therapist No-Show, or Doctor Issue."))
+        if noshow_type not in ('patient_no_show', 'therapist_no_show', 'clinic_issue'):
+            raise ValidationError(_("Select Patient No-Show, Therapist No-Show, or Clinic Issue."))
 
         clean_notes = (doctor_issue_notes or "").strip()
-        if noshow_type == 'doctor_issue':
+        if noshow_type == 'clinic_issue':
             if not clean_notes:
-                raise ValidationError(_("Please enter the Doctor Issue details before closing this session."))
-            reason_code = 'doctor_issue'
-            label = f"Doctor Issue ({clean_notes})"
+                raise ValidationError(_("Please enter the Clinic Issue details before closing this session."))
+            reason_code = 'clinic_issue'
+            label = f"Clinic Issue ({clean_notes})"
         elif noshow_type == 'patient_no_show':
             reason_code = 'patient_not_came'
             label = 'Patient No-Show'

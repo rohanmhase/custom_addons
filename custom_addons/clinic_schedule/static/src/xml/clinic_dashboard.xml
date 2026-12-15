@@ -1836,27 +1836,27 @@
                                                     <button type="button"
                                                             class="btn btn-outline-warning text-dark fw-semibold"
                                                             t-att-disabled="state.yesterdayBusyId === y_app.id"
-                                                            t-on-click="() => this.openDoctorIssueInput(y_app.id)">
-                                                        Doctor Issue
+                                                            t-on-click="() => this.openClinicIssueInput(y_app.id)">
+                                                        Clinic Issue
                                                     </button>
                                                 </div>
-                                                <t t-if="state.yesterdayDoctorIssueAppId === y_app.id">
+                                                <t t-if="state.yesterdayClinicIssueAppId === y_app.id">
                                                     <div class="input-group input-group-sm mt-2">
                                                         <input type="text"
                                                                class="form-control"
-                                                               placeholder="Enter doctor issue..."
-                                                               t-model="state.yesterdayDoctorIssueNotes"
-                                                               t-on-keydown="(ev) => this.onDoctorIssueKeydown(ev, y_app.id)"/>
+                                                               placeholder="Enter clinic issue..."
+                                                               t-model="state.yesterdayClinicIssueNotes"
+                                                               t-on-keydown="(ev) => this.onClinicIssueKeydown(ev, y_app.id)"/>
                                                         <button type="button"
                                                                 class="btn btn-warning text-dark fw-semibold"
                                                                 t-att-disabled="state.yesterdayBusyId === y_app.id"
-                                                                t-on-click="() => this.submitDoctorIssue(y_app.id)">
+                                                                t-on-click="() => this.submitClinicIssue(y_app.id)">
                                                             Save
                                                         </button>
                                                         <button type="button"
                                                                 class="btn btn-outline-secondary"
                                                                 t-att-disabled="state.yesterdayBusyId === y_app.id"
-                                                                t-on-click="() => this.cancelDoctorIssueInput()">
+                                                                t-on-click="() => this.cancelClinicIssueInput()">
                                                             Cancel
                                                         </button>
                                                     </div>
