@@ -86,6 +86,8 @@ export class ClinicMatrixDashboard extends Component {
             yesterdayUnresolved: [],
             isYesterdayModalOpen: false,
             yesterdayBusyId: null,
+            yesterdayDoctorIssueAppId: null,
+            yesterdayDoctorIssueNotes: "", 
             isRemovalReasonModalOpen: false,
             removalTargetAppId: null,
             removalTargetPatientName: "",
@@ -691,15 +693,48 @@ export class ClinicMatrixDashboard extends Component {
 
     closeYesterdayModal() {
         this.state.isYesterdayModalOpen = false;
+        this.state.yesterdayDoctorIssueAppId = null;
+        this.state.yesterdayDoctorIssueNotes = "";
     }
 
-    async resolveYesterdayNoShow(appId, noshowType) {
+    openDoctorIssueInput(appId) {
+        this.state.yesterdayDoctorIssueAppId = appId;
+        this.state.yesterdayDoctorIssueNotes = "";
+    }
+
+    cancelDoctorIssueInput() {
+        this.state.yesterdayDoctorIssueAppId = null;
+        this.state.yesterdayDoctorIssueNotes = "";
+    }
+
+    onDoctorIssueKeydown(ev, appId) {
+        if (ev.key === "Enter") {
+            ev.preventDefault();
+            this.submitDoctorIssue(appId);
+        }
+    }
+
+    async submitDoctorIssue(appId) {
+        const notes = (this.state.yesterdayDoctorIssueNotes || "").trim();
+        if (!notes) {
+            this.notificationService.add("Please type the Doctor Issue before saving.", {type: "warning"});
+            return;
+        }
+        await this.resolveYesterdayNoShow(appId, "doctor_issue", notes);
+        if (this.state.yesterdayDoctorIssueAppId === appId) {
+            this.state.yesterdayDoctorIssueAppId = null;
+            this.state.yesterdayDoctorIssueNotes = "";
+        }
+    }
+
+    async resolveYesterdayNoShow(appId, noshowType, doctorIssueNotes = "") {
         if (!appId || !noshowType || this.state.yesterdayBusyId === appId) return;
         this.state.yesterdayBusyId = appId;
         try {
             const res = await this.orm.call("clinic.schedule.appointment", "action_resolve_yesterday_noshow", [
                 appId,
                 noshowType,
+                doctorIssueNotes,
             ]);
             this.state.yesterdayUnresolved = (this.state.yesterdayUnresolved || []).filter((item) => item.id !== appId);
             this.notificationService.add(res.message, {type: res.status || "success"});

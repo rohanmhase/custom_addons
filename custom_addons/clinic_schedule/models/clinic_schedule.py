@@ -284,6 +284,7 @@ class ClinicScheduleAppointment(models.Model):
         ('therapist_travel_issue', 'Therapist Travel / Transportation Issue'),
         ('patient_travel_issue', 'Patient Travel / Transportation Issue'),
         ('uninformed_absenteeism_therapist', 'Uninformed Absenteeism (Therapist)'),
+        ('doctor_issue', 'Doctor Issue'),
     ]
     removal_reason = fields.Selection(
         REMOVAL_REASON_SELECTION,
@@ -1149,18 +1150,27 @@ class ClinicScheduleAppointment(models.Model):
         }
 
     @api.model
-    def action_resolve_yesterday_noshow(self, app_id, noshow_type):
-        """Marks yesterday's unresolved session as Patient No-Show or Therapist No-Show."""
+    def action_resolve_yesterday_noshow(self, app_id, noshow_type, doctor_issue_notes=""):
+        """Marks yesterday's unresolved session as Patient No-Show, Therapist No-Show, or Doctor Issue."""
         app = self.browse(int(app_id))
         if not app.exists():
             return {'status': 'warning', 'message': _('Appointment not found.')}
 
-        if noshow_type not in ('patient_no_show', 'therapist_no_show'):
-            raise ValidationError(_("Select either Patient No-Show or Therapist No-Show."))
+        if noshow_type not in ('patient_no_show', 'therapist_no_show', 'doctor_issue'):
+            raise ValidationError(_("Select Patient No-Show, Therapist No-Show, or Doctor Issue."))
 
-        is_patient = (noshow_type == 'patient_no_show')
-        reason_code = 'patient_not_came' if is_patient else 'uninformed_absenteeism_therapist'
-        label = 'Patient No-Show' if is_patient else 'Therapist No-Show'
+        clean_notes = (doctor_issue_notes or "").strip()
+        if noshow_type == 'doctor_issue':
+            if not clean_notes:
+                raise ValidationError(_("Please enter the Doctor Issue details before closing this session."))
+            reason_code = 'doctor_issue'
+            label = f"Doctor Issue ({clean_notes})"
+        elif noshow_type == 'patient_no_show':
+            reason_code = 'patient_not_came'
+            label = 'Patient No-Show'
+        else:
+            reason_code = 'uninformed_absenteeism_therapist'
+            label = 'Therapist No-Show'
 
         if 'clinic.schedule.change.log' in self.env:
             self.env['clinic.schedule.change.log'].sudo().create({
@@ -1177,10 +1187,14 @@ class ClinicScheduleAppointment(models.Model):
                 'reason': f"{label} (Previous Day Review)",
             })
 
-        app.with_context(bypass_past_date_resolution=True).write({
+        write_vals = {
             'attendance_state': 'no_show',
             'removal_reason': reason_code,
-        })
+        }
+        if clean_notes and 'removal_reason_notes' in app._fields:
+            write_vals['removal_reason_notes'] = clean_notes
+
+        app.with_context(bypass_past_date_resolution=True).write(write_vals)
         app.message_post(body=_(
             "<b>Previous Day Unresolved Review:</b> Marked as <b>%s</b> by %s."
         ) % (label, self.env.user.name))
