@@ -49,7 +49,7 @@ class ClinicMetabaseConfig(models.Model):
             params = []
             try:
                 meta_req = urllib.request.Request(f"{base}/api/card/{cid}", headers=headers, method="GET")
-                with urllib.request.urlopen(meta_req, timeout=20) as meta_resp:
+                with urllib.request.urlopen(meta_req, timeout=10) as meta_resp:
                     card_meta = json.loads(meta_resp.read().decode("utf-8"))
                 tags = (
                     card_meta.get("dataset_query", {})
@@ -77,7 +77,7 @@ class ClinicMetabaseConfig(models.Model):
             req = urllib.request.Request(self.public_json_url.strip(), headers=headers, method="GET")
 
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 rows = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = ""
@@ -149,8 +149,8 @@ class Clinic(models.Model):
 
     # --- Monthly Performance Fields ---
     monthly_target = fields.Float(string="Target", default=0.0)
-    monthly_achieved = fields.Float(string="Achieved", compute="_compute_monthly_achieved")
-    target_pct = fields.Integer(string="Target %", compute="_compute_monthly_achieved")
+    monthly_achieved = fields.Float(string="Achieved", compute="_compute_monthly_achieved", store=True)
+    target_pct = fields.Integer(string="Target %", compute="_compute_monthly_achieved", store=True)
     ppc = fields.Float(string="PPC", default=0.0)
     recovery = fields.Float(string="Recovery", default=0.0)
     happiness_score = fields.Float(string="Happiness Score", default=0.0)
@@ -164,6 +164,12 @@ class Clinic(models.Model):
     _sql_constraints = [
         ('cons_unique_code', 'UNIQUE(code)', 'Code already exists!'),
     ]
+
+    def init(self):
+        super().init()
+        clinics = self.sudo().search([])
+        if clinics:
+            clinics._refresh_stored_achieved()
 
     def _ist_date(self):
         return (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
@@ -193,26 +199,76 @@ class Clinic(models.Model):
             return totals
 
         Move = self.env["account.move"].sudo()
-        moves = Move.search(self._get_clinic_move_domain(valid_clinics.ids, month_start, next_month))
         has_move_clinic = "clinic_id" in Move._fields
         has_partner_clinic = "clinic_id" in self.env["res.partner"]._fields
+        pos_inv_col = (
+            Move._fields["pos_order_ids"].inverse_name
+            if "pos_order_ids" in Move._fields
+            else None
+        )
 
-        for m in moves:
-            cid = False
-            if has_move_clinic and m.clinic_id:
-                cid = m.clinic_id.id
-            elif m.pos_order_ids and m.pos_order_ids[0].config_id.clinic_id:
-                cid = m.pos_order_ids[0].config_id.clinic_id.id
-            elif has_partner_clinic and m.partner_id.clinic_id:
-                cid = m.partner_id.clinic_id.id
+        coalesce_parts = []
+        joins = []
+        if has_move_clinic:
+            coalesce_parts.append("am.clinic_id")
+        if pos_inv_col:
+            joins.append(f"""
+                LEFT JOIN LATERAL (
+                    SELECT po.config_id
+                    FROM pos_order po
+                    WHERE po.{pos_inv_col} = am.id
+                    ORDER BY po.id ASC
+                    LIMIT 1
+                ) po_lat ON TRUE
+                LEFT JOIN pos_config pc ON pc.id = po_lat.config_id
+            """)
+            coalesce_parts.append("pc.clinic_id")
+        if has_partner_clinic:
+            joins.append("LEFT JOIN res_partner rp ON rp.id = am.partner_id")
+            coalesce_parts.append("rp.clinic_id")
 
+        if not coalesce_parts:
+            return totals
+
+        clinic_expr = f"COALESCE({', '.join(coalesce_parts)})"
+        query = f"""
+            SELECT
+                {clinic_expr} AS cid,
+                COALESCE(SUM(
+                    CASE
+                        WHEN am.move_type = 'out_refund'
+                            THEN -ABS(COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
+                        ELSE (COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
+                    END
+                ), 0) AS total_collected
+            FROM account_move am
+            {''.join(joins)}
+            WHERE am.state = 'posted'
+              AND am.move_type IN ('out_invoice', 'out_refund')
+              AND am.payment_state IN ('paid', 'in_payment', 'partial')
+              AND am.invoice_date >= %s
+              AND am.invoice_date < %s
+              AND {clinic_expr} = ANY(%s)
+            GROUP BY 1
+        """
+        self.env.cr.execute(query, (month_start, next_month, list(totals.keys())))
+        for cid, collected in self.env.cr.fetchall():
             if cid in totals:
-                collected = (m.amount_total or 0.0) - (m.amount_residual or 0.0)
-                if m.move_type == "out_refund":
-                    collected = -abs(collected)
-                totals[cid] += collected
+                totals[cid] = round(float(collected or 0.0), 2)
 
-        return {cid: round(val, 2) for cid, val in totals.items()}
+        return totals
+
+    def _refresh_stored_achieved(self):
+        valid = self.sudo().filtered(lambda c: isinstance(c.id, int))
+        if not valid:
+            return
+        month_start = valid[:1]._ist_date().replace(day=1)
+        totals_by_clinic = valid._get_achieved_map_for_month(month_start)
+        for rec in valid:
+            achieved = totals_by_clinic.get(rec.id, 0.0)
+            pct = min(100, round((achieved / rec.monthly_target) * 100)) if rec.monthly_target > 0 else 0
+            if rec.monthly_achieved != achieved or rec.target_pct != pct:
+                super(Clinic, rec).write({"monthly_achieved": achieved, "target_pct": pct})
 
     @api.depends("monthly_target")
     def _compute_monthly_achieved(self):
@@ -226,10 +282,19 @@ class Clinic(models.Model):
     def _upsert_month_snapshot(self, month_start):
         Perf = self.env["clinic.monthly.performance"].sudo()
         achieved_map = self._get_achieved_map_for_month(month_start)
+        existing_by_clinic = {
+            snap.clinic_id.id: snap
+            for snap in Perf.search([("clinic_id", "in", self.ids), ("month_date", "=", month_start)])
+        }
+        to_create = []
         for rec in self:
+            achieved = achieved_map.get(rec.id, 0.0)
+            pct = min(100, round((achieved / rec.monthly_target) * 100)) if rec.monthly_target > 0 else 0
+            if rec.monthly_achieved != achieved or rec.target_pct != pct:
+                super(Clinic, rec).write({"monthly_achieved": achieved, "target_pct": pct})
             vals = {
                 "target_amount": rec.monthly_target,
-                "achieved_amount": achieved_map.get(rec.id, 0.0),
+                "achieved_amount": achieved,
                 "ppc": rec.ppc,
                 "recovery": rec.recovery,
                 "happiness_score": rec.happiness_score,
@@ -239,17 +304,20 @@ class Clinic(models.Model):
                 "ext_20_plus": rec.ext_20_plus,
                 "conversions": rec.conversions,
             }
-            existing = Perf.search([("clinic_id", "=", rec.id), ("month_date", "=", month_start)], limit=1)
+            existing = existing_by_clinic.get(rec.id)
             if existing:
                 existing.write(vals)
             else:
-                Perf.create({"clinic_id": rec.id, "month_date": month_start, **vals})
+                to_create.append({"clinic_id": rec.id, "month_date": month_start, **vals})
+        if to_create:
+            Perf.create(to_create)
 
     def write(self, vals):
         res = super().write(vals)
-        tracked = ("monthly_target", "ppc", "recovery", "happiness_score", "pptc", "npc", "ext_1_20", "ext_20_plus", "conversions")
-        if any(k in vals for k in tracked):
-            self._upsert_month_snapshot(self._ist_date().replace(day=1))
+        if not self.env.context.get("skip_perf_snapshot"):
+            tracked = ("monthly_target", "ppc", "recovery", "happiness_score", "pptc", "npc", "ext_1_20", "ext_20_plus", "conversions")
+            if any(k in vals for k in tracked):
+                self._upsert_month_snapshot(self._ist_date().replace(day=1))
         return res
 
     def action_sync_metabase_performance(self):
@@ -269,7 +337,7 @@ class Clinic(models.Model):
         if last_ym and last_ym != current_ym:
             prev_month_start = fields.Date.from_string(f"{last_ym}-01")
             all_clinics._upsert_month_snapshot(prev_month_start)
-            all_clinics.write({
+            all_clinics.with_context(skip_perf_snapshot=True).write({
                 "monthly_target": 0.0,
                 "ppc": 0.0,
                 "recovery": 0.0,
@@ -320,7 +388,7 @@ class Clinic(models.Model):
             clinic = clinic_by_code.get(code) or clinic_by_name.get(cname_raw.lower())
             if not clinic:
                 continue
-            clinic.write({
+            new_vals = {
                 "ppc": _pick(row, "ppc", "Net PPC (₹)", "net_ppc"),
                 "recovery": _pick(row, "recovery", "Recovery (%)"),
                 "happiness_score": _pick(row, "happiness_score", "Happiness Score"),
@@ -329,7 +397,10 @@ class Clinic(models.Model):
                 "ext_1_20": _pick(row, "ext_1_20", "1-20", "Extension Eligible Patients"),
                 "ext_20_plus": _pick(row, "ext_20_plus", "20+", "Treatment Extensions (21+ Package Sessions)", "Extension %"),
                 "conversions": _pick(row, "conversions", "Conversion %", "Total Unique Converted Patients"),
-            })
+            }
+            changed = {k: v for k, v in new_vals.items() if getattr(clinic, k) != v}
+            if changed:
+                clinic.with_context(skip_perf_snapshot=True).write(changed)
 
         connector.sudo().write({"last_sync": fields.Datetime.now()})
         all_clinics._upsert_month_snapshot(current_month_start)

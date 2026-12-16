@@ -24,81 +24,83 @@
 
                 <templates>
                     <t t-name="kanban-box">
-                        <div class="bg-white p-0 overflow-hidden"
-                             style="border: 1.5px solid #cbd5e1; border-radius: 10px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08); font-variant-numeric: tabular-nums;">
-                            <!-- 1. High-Contrast Header Band -->
-                            <div class="px-3 py-2 d-flex justify-content-between align-items-center gap-2"
-                                 style="background: #71639e; border-bottom: 1px solid #0f172a;">
-                                <a type="action"
-                                   name="patient_management.action_patient"
-                                   context="{'search_default_clinic_id': id, 'default_clinic_id': id}"
-                                   class="text-decoration-none text-truncate"
-                                   t-att-title="record.name.value">
-                                    <strong style="color: #ffffff; font-size: 13px; font-weight: 600; letter-spacing: 0.1px;">
-                                        <field name="name"/>
-                                    </strong>
-                                </a>
-                                <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; color: #f8fafc; background: #334155; border: 1px solid #475569; border-radius: 5px; padding: 1px 7px; white-space: nowrap;">
-                                    <field name="code"/>
-                                </span>
-                            </div>
+                        <div style="padding: 8px 14px; background: transparent; border: none; box-shadow: none;">
+                            <div class="bg-white p-0 overflow-hidden"
+                                 style="border: 1.5px solid #cbd5e1; border-radius: 12px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08); font-variant-numeric: tabular-nums;">
+                                <!-- 1. High-Contrast Header Band -->
+                                <div class="px-3 py-2 d-flex justify-content-between align-items-center gap-2"
+                                     style="background: #71639e; border-bottom: 1px solid #0f172a;">
+                                    <a type="action"
+                                       name="patient_management.action_patient"
+                                       context="{'search_default_clinic_id': id, 'default_clinic_id': id}"
+                                       class="text-decoration-none text-truncate"
+                                       t-att-title="record.name.value">
+                                        <strong style="color: #ffffff; font-size: 13.5px; font-weight: 600; letter-spacing: 0.1px;">
+                                            <field name="name"/>
+                                        </strong>
+                                    </a>
+                                    <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; color: #f8fafc; background: #334155; border: 1px solid #475569; border-radius: 5px; padding: 2px 8px; white-space: nowrap;">
+                                        <field name="code"/>
+                                    </span>
+                                </div>
 
-                            <!-- 2. Revenue Target vs Achieved Band -->
-                            <div class="px-3 py-2" style="background: #ffffff; border-bottom: 1px solid #cbd5e1;">
-                                <div class="d-flex justify-content-between align-items-baseline" style="font-size: 12px;">
-                                    <div>
-                                        <span style="color: #64748b; font-size: 11px; font-weight: 500;">Target </span>
-                                        <span style="font-weight: 700; color: #0f172a;"><field name="monthly_target"/></span>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-2">
+                                <!-- 2. Revenue Target vs Achieved Band -->
+                                <div class="px-3 py-2" style="background: #ffffff; border-bottom: 1px solid #cbd5e1;">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1" style="font-size: 12px;">
                                         <div>
-                                            <span style="color: #64748b; font-size: 11px; font-weight: 500;">Achieved </span>
-                                            <span style="font-weight: 700; color: #047857;"><field name="monthly_achieved"/></span>
+                                            <span style="color: #64748b; font-size: 11px; font-weight: 500;">Target </span>
+                                            <span style="font-weight: 700; color: #0f172a;"><field name="monthly_target"/></span>
                                         </div>
-                                        <span style="font-size: 10.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 999px; padding: 1px 7px;">
-                                            <t t-esc="record.target_pct.raw_value || 0"/>%
-                                        </span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div>
+                                                <span style="color: #64748b; font-size: 11px; font-weight: 500;">Achieved </span>
+                                                <span style="font-weight: 700; color: #047857;"><field name="monthly_achieved"/></span>
+                                            </div>
+                                            <span style="font-size: 10.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 999px; padding: 1px 7px;">
+                                                <t t-esc="record.target_pct.raw_value || 0"/>%
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="progress mt-2" style="height: 5px; background-color: #e2e8f0; border-radius: 999px;">
+                                        <div class="progress-bar" role="progressbar"
+                                             t-attf-style="width: #{record.target_pct.raw_value || 0}%; background-color: #0f766e; border-radius: 999px;"/>
                                     </div>
                                 </div>
-                                <div class="progress mt-2" style="height: 5px; background-color: #e2e8f0; border-radius: 999px;">
-                                    <div class="progress-bar" role="progressbar"
-                                         t-attf-style="width: #{record.target_pct.raw_value || 0}%; background-color: #0f766e; border-radius: 999px;"/>
-                                </div>
-                            </div>
 
-                            <!-- 3. Crisp 4x2 Hairline Metric Grid -->
-                            <div style="display: grid; grid-template-columns: repeat(4, 1fr); background: #cbd5e1; gap: 1px;">
-                                <div class="bg-white px-2 py-2">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">PPC</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ppc"/></div>
-                                </div>
-                                <div class="bg-white px-2 py-2">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">Recovery</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="recovery"/></div>
-                                </div>
-                                <div class="bg-white px-2 py-2">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">Happiness</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="happiness_score"/></div>
-                                </div>
-                                <div class="bg-white px-2 py-2">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">PPTC</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="pptc"/></div>
-                                </div>
-                                <div class="px-2 py-2" style="background: #f8fafc;">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">NPC</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="npc"/></div>
-                                </div>
-                                <div class="px-2 py-2" style="background: #f8fafc;">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">Conv.</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="conversions"/></div>
-                                </div>
-                                <div class="px-2 py-2" style="background: #f8fafc;">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 1–20</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_1_20"/></div>
-                                </div>
-                                <div class="px-2 py-2" style="background: #f8fafc;">
-                                    <div style="font-size: 10px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 20+</div>
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_20_plus"/></div>
+                                <!-- 3. Responsive Metric Grid: 2x4 on Mobile/Narrow, 4x2 on Desktop -->
+                                <div class="row row-cols-2 row-cols-lg-4 g-0">
+                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">PPC</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ppc"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">Recovery</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="recovery"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2" style="background: #f8fafc; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">Happiness</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="happiness_score"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">PPTC</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="pptc"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">NPC</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="npc"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">Conv.</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="conversions"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2" style="background: #f8fafc; border-right: 1px solid #e2e8f0;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 1–20</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_1_20"/></div>
+                                    </div>
+                                    <div class="col px-3 py-2" style="background: #f8fafc;">
+                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 20+</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_20_plus"/></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
