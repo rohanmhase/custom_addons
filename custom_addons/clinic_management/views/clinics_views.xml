@@ -35,8 +35,12 @@
                                        context="{'search_default_clinic_id': id, 'default_clinic_id': id}"
                                        class="text-decoration-none text-truncate"
                                        t-att-title="record.name.value">
+                                        <t t-set="raw_name" t-value="(record.name.value || '').trim()"/>
+                                        <t t-set="knee_prefix" t-value="'ResearchAyu Knee Expert Clinic,'"/>
+                                        <t t-set="spine_prefix" t-value="'ResearchAyu Spine Expert Clinic,'"/>
+                                        <t t-set="clean_name" t-value="raw_name.startsWith(knee_prefix) ? raw_name.slice(knee_prefix.length).trim() : (raw_name.startsWith(spine_prefix) ? raw_name.slice(spine_prefix.length).trim() : raw_name)"/>
                                         <strong style="color: #ffffff; font-size: 13.5px; font-weight: 600; letter-spacing: 0.1px;">
-                                            <field name="name"/>
+                                            <t t-esc="clean_name"/>
                                         </strong>
                                     </a>
                                     <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; color: #f8fafc; background: #334155; border: 1px solid #475569; border-radius: 5px; padding: 2px 8px; white-space: nowrap;">
