@@ -512,6 +512,7 @@ class ClinicScheduleAppointment(models.Model):
             ('payment_state', '=', 'paid'),
             ('active', '=', True),
             ('state', '=', 'active'),
+            ('enrollment_type', 'in', ['clinic', 'home']),
             ('total_sessions', '>', 0),
         ]
         if clinic_ids:
