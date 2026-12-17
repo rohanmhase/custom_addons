@@ -587,10 +587,22 @@ class ClinicScheduleAppointment(models.Model):
         _logger.info("Unscheduled Notice Dispatch (%s): Dispatched %s WhatsApp notices.", target_date_obj, len(created_queues))
         return len(created_queues)
 
-    @api.model
     def _cron_notify_unscheduled_patients(self):
-        """Runs daily unscheduled-tomorrow WhatsApp notification across all active clinics."""
-        return self._dispatch_unscheduled_patients_for_clinics()
+        """Runs daily unscheduled-tomorrow WhatsApp notification only for locked clinics."""
+        import pytz
+        from datetime import datetime, timedelta
+
+        ist = pytz.timezone('Asia/Kolkata')
+        tomorrow_ist = datetime.now(ist).date() + timedelta(days=1)
+
+        locks = self.env['clinic.schedule.lock'].sudo().search([
+            ('target_date', '=', tomorrow_ist),
+            ('is_locked', '=', True),
+        ])
+        locked_clinic_ids = locks.mapped('clinic_id').ids
+        if not locked_clinic_ids:
+            return 0
+        return self._dispatch_unscheduled_patients_for_clinics(locked_clinic_ids, tomorrow_ist)
 
 
 class ClinicScheduleChangeLog(models.Model):
