@@ -588,8 +588,8 @@ class ClinicScheduleAppointment(models.Model):
 
     @api.model
     def _cron_notify_unscheduled_patients(self):
-        """Legacy cron entrypoint (disabled in favor of Batch Operations Dispatch / Lock & Send All)."""
-        return True
+        """Runs daily unscheduled-tomorrow WhatsApp notification across all active clinics."""
+        return self._dispatch_unscheduled_patients_for_clinics()
 
 
 class ClinicScheduleChangeLog(models.Model):
