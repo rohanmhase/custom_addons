@@ -263,7 +263,12 @@ if template.exists():
                 return ''
             if isinstance(dt, str):
                 dt = fields.Datetime.from_string(dt)
-            return fields.Datetime.context_timestamp(records[0], dt).strftime(fmt)
+            import pytz
+            tz_name = records[0].env.context.get('tz') or records[0].env.user.tz or 'Asia/Kolkata'
+            local_tz = pytz.timezone(tz_name)
+            if dt.tzinfo is None:
+                dt = pytz.utc.localize(dt)
+            return dt.astimezone(local_tz).strftime(fmt)
 
         def format_date(d, fmt='%d %b %Y'):
             if not d:
