@@ -76,7 +76,7 @@ class CaseTaking(models.Model):
         ('80_therapies', 'Change Promised After 80 Therapies'),
     ]
 
-    assurance_milestone = fields.Selection(MILESTONE_SELECTION, string="Milestone")
+    assurance_milestone = fields.Selection(MILESTONE_SELECTION, string="Days")
     assurance_guess_state = fields.Selection([
         ('improvement', 'Improvement'),
     ], string="Guess State")
@@ -85,7 +85,7 @@ class CaseTaking(models.Model):
     swelling_improvement_pct = fields.Integer(string="Swelling Improvement (%)")
     pain_relief_improvement_pct = fields.Integer(string="Pain Relief Improvement (%)")
     stiffness_improvement_pct = fields.Integer(string="Stiffness Improvement (%)")
-    xray_change_milestone = fields.Selection(XRAY_CHANGE_SELECTION, string="X-Ray Changes")
+    xray_change_milestone = fields.Selection([("yes", "Yes"), ("no", "No")], string="X-Ray Changes")
 
     # Preserved legacy boolean columns (auto-synced for backward compatibility)
     outcome_swelling = fields.Boolean(string="Swelling")

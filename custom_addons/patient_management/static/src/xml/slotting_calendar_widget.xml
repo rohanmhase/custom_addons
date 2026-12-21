@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="patient_management.SlottingCalendarField">
+        <div class="ra-gcal-card">
+            <div class="ra-gcal-side">
+                <div class="ra-gcal-section-lbl">Repeat</div>
+                <div class="ra-gcal-freq-bar">
+                    <button t-foreach="freqOptions" t-as="opt" t-key="opt.key"
+                            type="button"
+                            t-att-class="'ra-gcal-pill' + (frequency === opt.key ? ' is-active' : '')"
+                            t-att-disabled="isReadonly"
+                            t-on-click="() => this.setFrequency(opt.key)">
+                        <t t-esc="opt.label"/>
+                    </button>
+                </div>
+
+                <!-- Numeric type-in option for Weekly / Monthly / Yearly -->
+                <div t-if="frequency !== 'everyday'" class="ra-gcal-times-box">
+                    <label class="ra-gcal-times-lbl">
+                        Times per <t t-esc="currentMeta.unit"/>
+                    </label>
+                    <input type="number"
+                           min="1"
+                           t-att-max="totalSessions || 365"
+                           t-att-value="timesPerPeriod"
+                           t-att-disabled="isReadonly || totalSessions === 0"
+                           class="ra-gcal-times-input"
+                           t-on-change="onTimesInput"/>
+                </div>
+
+                <!-- Strict session quota counter -->
+                <div t-att-class="'ra-gcal-quota' + (totalSessions === 0 ? ' is-empty' : (isFull ? ' is-full' : ''))">
+                    <t t-if="totalSessions === 0">
+                        Total Sessions: <strong>0</strong>
+                    </t>
+                    <t t-else="">
+                        Selected: <strong><t t-esc="selectedDates.length"/> / <t t-esc="totalSessions"/></strong> sessions
+                    </t>
+                </div>
+
+                <div class="ra-gcal-status">
+                    <div class="ra-gcal-summary"><t t-esc="summaryText"/></div>
+                    <button t-if="!isReadonly and frequency !== 'everyday' and selectedDates.length"
+                            type="button"
+                            class="ra-gcal-clear"
+                            t-on-click="clearSelection">
+                        Clear selection
+                    </button>
+                </div>
+            </div>
+
+            <div class="ra-gcal-main">
+                <div class="ra-gcal-toolbar">
+                    <button type="button" class="ra-gcal-today-btn" t-on-click="goToday">Today</button>
+                    <div class="ra-gcal-nav-group">
+                        <button type="button" class="ra-gcal-nav" t-on-click="prevMonth" title="Previous month">‹</button>
+                        <button type="button" class="ra-gcal-nav" t-on-click="nextMonth" title="Next month">›</button>
+                    </div>
+                    <span class="ra-gcal-month"><t t-esc="monthLabel"/></span>
+                </div>
+
+                <div class="ra-gcal-board">
+                    <div class="ra-gcal-dow">
+                        <span t-foreach="weekdays" t-as="wd" t-key="'dow-' + wd.code"><t t-esc="wd.label"/></span>
+                    </div>
+
+                    <div class="ra-gcal-grid">
+                        <button t-foreach="calendarCells" t-as="cell" t-key="cell.key"
+                                type="button"
+                                t-att-class="'ra-gcal-cell' + (cell.outside ? ' is-outside' : '') + (cell.active ? ' is-active' : '') + (cell.isToday ? ' is-today' : '') + (cell.isPast ? ' is-past' : '') + (cell.blocked and !cell.isPast ? ' is-capped' : '')"
+                                t-att-disabled="isReadonly || frequency === 'everyday' || cell.blocked"
+                                t-on-click="() => this.onCellClick(cell)">
+                            <span class="ra-gcal-num"><t t-esc="cell.day"/></span>
+                            <span t-if="cell.active" class="ra-gcal-event">Slot</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

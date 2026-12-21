@@ -21,9 +21,118 @@ class ClinicMetabaseConfig(models.Model):
     base_url = fields.Char(string="Metabase Base URL", placeholder="https://metabase.yourdomain.com")
     api_key = fields.Char(string="Metabase API Key (x-api-key)")
     card_id = fields.Integer(string="Metabase Question / Card ID")
+    gmb_card_id = fields.Integer(string="GMB Question / Card ID")
+    gmb_clinic_col = fields.Char(string="GMB Store Code Column", default="store_code")
+    gmb_rating_col = fields.Char(string="GMB Rating Column", default="rating")
+    gmb_reviews_col = fields.Char(string="GMB Reviews Column", default="total_reviews")
     public_json_url = fields.Char(string="Public JSON URL", placeholder="https://metabase.yourdomain.com/public/question/....json")
     last_sync = fields.Datetime(string="Last Synced", readonly=True)
     active = fields.Boolean(default=True)
+
+    def _fetch_card_rows(self, card_id, use_date_filter=True):
+        """Fetch rows from any Metabase Question ID using this connector's Base URL & API Key."""
+        self.ensure_one()
+        if not (self.base_url and self.api_key and card_id):
+            raise UserError("Configure Base URL and API Key in Clinics > Metabase Connector first.")
+        base = self.base_url.rstrip("/")
+        cid = int(card_id)
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "Odoo-Metabase-Sync/17.0",
+            "x-api-key": self.api_key.strip(),
+            "Content-Type": "application/json",
+        }
+        today_ist = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+        month_start = today_ist.replace(day=1)
+        date_values = {
+            "start_date": month_start.isoformat(),
+            "end_date": today_ist.isoformat(),
+        }
+        params = []
+        try:
+            meta_req = urllib.request.Request(f"{base}/api/card/{cid}", headers=headers, method="GET")
+            with urllib.request.urlopen(meta_req, timeout=10) as meta_resp:
+                card_meta = json.loads(meta_resp.read().decode("utf-8"))
+        except Exception as meta_err:
+            raise UserError(f"Could not fetch metadata for Metabase card {cid}: {meta_err}")
+
+        # 1. Prefer top-level card_meta["parameters"] (works even when template-tags is null)
+        meta_params = (card_meta.get("parameters") or []) if use_date_filter else []
+        matched_slugs = set()
+        for mp in meta_params:
+            if not isinstance(mp, dict):
+                continue
+            slug = (mp.get("slug") or "").lower()
+            name_norm = (mp.get("name") or "").lower().replace(" ", "_")
+            for tag_name, val in date_values.items():
+                if slug == tag_name.lower() or name_norm == tag_name.lower():
+                    params.append({
+                        "id": mp.get("id"),
+                        "type": mp.get("type") or "date/single",
+                        "target": mp.get("target") or ["variable", ["template-tag", tag_name]],
+                        "value": val,
+                    })
+                    matched_slugs.add(tag_name.lower())
+                    break
+
+        # 2. Fallback to dataset_query.native.template-tags for any unmatched date param
+        tags = (
+            card_meta.get("dataset_query", {})
+            .get("native", {})
+            .get("template-tags", {})
+        ) or {}
+        tags_lower = {k.lower(): (k, v) for k, v in tags.items() if isinstance(v, dict)}
+        for tag_name, val in date_values.items():
+            if tag_name.lower() in matched_slugs:
+                continue
+            matched = tags_lower.get(tag_name.lower())
+            if matched:
+                actual_name, tag_info = matched
+                tag_type = (tag_info.get("type") or "text").lower()
+                p_type = "date/single" if tag_type in ("date", "dimension") else "text"
+                p_target = (
+                    ["dimension", ["template-tag", actual_name]]
+                    if tag_type == "dimension"
+                    else ["variable", ["template-tag", actual_name]]
+                )
+                params.append({
+                    "id": tag_info.get("id") or actual_name,
+                    "type": p_type,
+                    "target": p_target,
+                    "value": val,
+                })
+        url = f"{base}/api/card/{cid}/query/json"
+        payload = json.dumps({"parameters": params}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", errors="replace").strip()
+            except Exception:
+                pass
+            raise UserError(f"Metabase HTTP {e.code} ({e.reason}) on card {cid}: {detail or 'Check API key / Question permissions'}")
+        except Exception as e:
+            raise UserError(f"Metabase connection failed on card {cid}: {e}")
+        if isinstance(rows, dict):
+            # Surface actual Metabase query/parameter errors
+            if rows.get("status") == "failed" or rows.get("error"):
+                err = rows.get("error") or rows.get("error_type") or str(rows)[:300]
+                raise UserError(f"Metabase card {cid} error: {err}")
+            # Handle wrapped {"data": {"cols": [...], "rows": [...]}} response
+            data = rows.get("data")
+            if isinstance(data, dict) and isinstance(data.get("rows"), list) and isinstance(data.get("cols"), list):
+                col_names = [c.get("display_name") or c.get("name") for c in data["cols"]]
+                return [dict(zip(col_names, r)) for r in data["rows"]]
+            raise UserError(
+                f"Metabase card {cid} returned a JSON object instead of a list (keys: {list(rows.keys())}). "
+                f"Snippet: {str(rows)[:300]}"
+            )
+        if not isinstance(rows, list):
+            raise UserError(f"Metabase card {cid} returned {type(rows).__name__} instead of a JSON list of rows.")
+        return rows
 
     def _fetch_rows(self):
         self.ensure_one()
@@ -92,6 +201,60 @@ class ClinicMetabaseConfig(models.Model):
         if not isinstance(rows, list):
             raise UserError("Metabase returned an unexpected format (expected a JSON list of rows).")
         return rows
+
+    def _sync_gmb_ratings(self):
+        self.ensure_one()
+        if not self.gmb_card_id:
+            return 0
+        rows = self._fetch_card_rows(self.gmb_card_id)
+        Clinic = self.env["clinic.clinic"].sudo()
+        clinics = Clinic.search([])
+        by_store_code = {
+            c.gmb_store_code.strip().upper(): c
+            for c in clinics
+            if c.gmb_store_code and c.gmb_store_code.strip()
+        }
+
+        updated = 0
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            raw_code = str(row.get(self.gmb_clinic_col or "store_code") or "").strip()
+            if not raw_code:
+                continue
+            clinic = by_store_code.get(raw_code.upper())
+            if not clinic:
+                continue
+            try:
+                rating = float(row.get(self.gmb_rating_col or "rating") or 0.0)
+            except (TypeError, ValueError):
+                rating = 0.0
+            try:
+                reviews = int(float(row.get(self.gmb_reviews_col or "total_reviews") or 0))
+            except (TypeError, ValueError):
+                reviews = 0
+            clinic.with_context(skip_perf_snapshot=True).write({
+                "gmb_rating": round(rating, 1),
+                "gmb_review_count": reviews,
+            })
+            updated += 1
+        return updated
+
+    def action_sync_gmb_now(self):
+        self.ensure_one()
+        if not self.gmb_card_id:
+            raise UserError("Set a GMB Question / Card ID first.")
+        count = self._sync_gmb_ratings()
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": "GMB Ratings Synced",
+                "message": f"Updated {count} clinic(s) from Metabase card {self.gmb_card_id}.",
+                "type": "success",
+                "sticky": False,
+            },
+        }
 
     def action_sync_now(self):
         self.ensure_one()
@@ -191,6 +354,64 @@ class Clinic(models.Model):
             domain.append(("pos_order_ids.config_id.clinic_id", "in", clinic_ids))
         return domain
 
+    def _get_achieved_for_range(self, date_from, date_to_exclusive):
+        valid_clinics = self.filtered(lambda c: isinstance(c.id, int))
+        totals = {c.id: 0.0 for c in valid_clinics}
+        if not valid_clinics or not date_from or not date_to_exclusive:
+            return totals
+        Move = self.env["account.move"].sudo()
+        has_move_clinic = "clinic_id" in Move._fields
+        has_partner_clinic = "clinic_id" in self.env["res.partner"]._fields
+        pos_inv_col = (
+            Move._fields["pos_order_ids"].inverse_name
+            if "pos_order_ids" in Move._fields
+            else None
+        )
+        coalesce_parts, joins = [], []
+        if has_move_clinic:
+            coalesce_parts.append("am.clinic_id")
+        if pos_inv_col:
+            joins.append(f"""
+                LEFT JOIN LATERAL (
+                    SELECT po.config_id FROM pos_order po
+                    WHERE po.{pos_inv_col} = am.id
+                    ORDER BY po.id ASC LIMIT 1
+                ) po_lat ON TRUE
+                LEFT JOIN pos_config pc ON pc.id = po_lat.config_id
+            """)
+            coalesce_parts.append("pc.clinic_id")
+        if has_partner_clinic:
+            joins.append("LEFT JOIN res_partner rp ON rp.id = am.partner_id")
+            coalesce_parts.append("rp.clinic_id")
+        if not coalesce_parts:
+            return totals
+        clinic_expr = f"COALESCE({', '.join(coalesce_parts)})"
+        query = f"""
+            SELECT
+                {clinic_expr} AS cid,
+                COALESCE(SUM(
+                    CASE
+                        WHEN am.move_type = 'out_refund'
+                            THEN -ABS(COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
+                        ELSE (COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
+                    END
+                ), 0) AS total_collected
+            FROM account_move am
+            {''.join(joins)}
+            WHERE am.state = 'posted'
+              AND am.move_type IN ('out_invoice', 'out_refund')
+              AND am.payment_state IN ('paid', 'in_payment', 'partial')
+              AND am.invoice_date >= %s
+              AND am.invoice_date < %s
+              AND {clinic_expr} = ANY(%s)
+            GROUP BY 1
+        """
+        self.env.cr.execute(query, (date_from, date_to_exclusive, list(totals.keys())))
+        for cid, collected in self.env.cr.fetchall():
+            if cid in totals:
+                totals[cid] = round(float(collected or 0.0), 2)
+        return totals
+
     def _get_achieved_map_for_month(self, month_start):
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
         valid_clinics = self.filtered(lambda c: isinstance(c.id, int))
@@ -262,18 +483,41 @@ class Clinic(models.Model):
         valid = self.sudo().filtered(lambda c: isinstance(c.id, int))
         if not valid:
             return
-        month_start = valid[:1]._ist_date().replace(day=1)
-        totals_by_clinic = valid._get_achieved_map_for_month(month_start)
+        totals_by_clinic = valid._get_achieved_for_own_range()
         for rec in valid:
             achieved = totals_by_clinic.get(rec.id, 0.0)
             pct = min(100, round((achieved / rec.monthly_target) * 100)) if rec.monthly_target > 0 else 0
             if rec.monthly_achieved != achieved or rec.target_pct != pct:
                 super(Clinic, rec).write({"monthly_achieved": achieved, "target_pct": pct})
 
-    @api.depends("monthly_target")
+    def _get_clinic_target_range(self):
+        self.ensure_one()
+        today = self._ist_date()
+        default_start = today.replace(day=1)
+        default_end = (default_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        start = self.target_start_date if "target_start_date" in self._fields and self.target_start_date else default_start
+        end = self.target_end_date if "target_end_date" in self._fields and self.target_end_date else default_end
+        if end < start:
+            end = start
+        return start, end
+
+    def _get_achieved_for_own_range(self):
+        totals = {c.id: 0.0 for c in self if isinstance(c.id, int)}
+        buckets = {}
+        for rec in self:
+            if not isinstance(rec.id, int):
+                continue
+            s, e = rec._get_clinic_target_range()
+            key = (s, e + timedelta(days=1))
+            buckets.setdefault(key, []).append(rec.id)
+        for (s, e_excl), cids in buckets.items():
+            res = self.browse(cids)._get_achieved_for_range(s, e_excl)
+            totals.update(res)
+        return totals
+
+    @api.depends("monthly_target", "target_start_date", "target_end_date")
     def _compute_monthly_achieved(self):
-        month_start = self._ist_date().replace(day=1)
-        totals_by_clinic = self._get_achieved_map_for_month(month_start)
+        totals_by_clinic = self._get_achieved_for_own_range()
         for rec in self:
             achieved = totals_by_clinic.get(rec.id, 0.0)
             rec.monthly_achieved = achieved
@@ -395,7 +639,7 @@ class Clinic(models.Model):
                 "pptc": _pick(row, "pptc", "1 Therapy Taken %", "PC %"),
                 "npc": _pick(row, "npc", "NPC (₹)"),
                 "ext_1_20": _pick(row, "ext_1_20", "1-20", "Extension Eligible Patients"),
-                "ext_20_plus": _pick(row, "ext_20_plus", "20+", "Treatment Extensions (21+ Package Sessions)", "Extension %"),
+                "ext_20_plus": _pick(row, "ext_20_plus", "20+", "20-40 Ext %", "20-40 Extensions", "Treatment Extensions (21+ Package Sessions)", "Extension %"),
                 "conversions": _pick(row, "conversions", "Conversion %", "Total Unique Converted Patients"),
             }
             changed = {k: v for k, v in new_vals.items() if getattr(clinic, k) != v}
@@ -404,6 +648,13 @@ class Clinic(models.Model):
 
         connector.sudo().write({"last_sync": fields.Datetime.now()})
         all_clinics._upsert_month_snapshot(current_month_start)
+        if connector.gmb_card_id and connector.auth_mode == "api_key":
+            connector._sync_gmb_ratings()
+        # Also reconcile any active dynamic KPI boxes
+        if "clinic.kpi.box" in self.env:
+            active_boxes = self.env["clinic.kpi.box"].sudo().search([("active", "=", True)])
+            if active_boxes:
+                active_boxes.action_reconcile_from_metabase()
         return True
 
     @api.model

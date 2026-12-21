@@ -223,7 +223,7 @@
                         <div class="px-3 py-2 d-flex justify-content-between align-items-center"
                              style="background: #71639e; color: #ffffff;">
                             <span class="fw-bold text-uppercase" style="font-size: 13px; letter-spacing: 0.05em;">
-                                Assurance &amp; Promised Outcomes *
+                                Milestone
                             </span>
                             <span class="badge rounded-pill"
                                   style="background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700;">
@@ -234,7 +234,7 @@
                         <div class="p-3">
                             <group class="mb-2">
                                 <field name="assurance_milestone"
-                                       string="Milestone *"
+                                       string="Days"
                                        required="1"
                                        placeholder="Select therapy milestone..."/>
                             </group>
@@ -245,17 +245,17 @@
                                     <thead>
                                         <tr style="background-color: #ede9fe; color: #1e1b4b;">
                                             <th style="border: 1px solid #cbd5e1; padding: 8px 12px; width: 35%; font-weight: 700;">
-                                                Outcome Parameter *
+                                                Outcome Parameter
                                             </th>
                                             <th style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 700;">
-                                                Percentage / Change Promised *
+                                                Guess
                                             </th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <tr>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
-                                                Swelling *
+                                                Swelling
                                             </td>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
                                                 <div class="d-inline-flex align-items-center gap-2">
@@ -263,13 +263,13 @@
                                                            nolabel="1"
                                                            required="assurance_milestone"
                                                            style="width: 90px;"/>
-                                                    <span class="fw-bold text-muted">% improvement</span>
+                                                    <span class="fw-bold text-muted">%</span>
                                                 </div>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
-                                                Pain Relief *
+                                                Pain Relief
                                             </td>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
                                                 <div class="d-inline-flex align-items-center gap-2">
@@ -277,13 +277,13 @@
                                                            nolabel="1"
                                                            required="assurance_milestone"
                                                            style="width: 90px;"/>
-                                                    <span class="fw-bold text-muted">% improvement</span>
+                                                    <span class="fw-bold text-muted">%</span>
                                                 </div>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
-                                                Stiffness *
+                                                Stiffness
                                             </td>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
                                                 <div class="d-inline-flex align-items-center gap-2">
@@ -291,19 +291,19 @@
                                                            nolabel="1"
                                                            required="assurance_milestone"
                                                            style="width: 90px;"/>
-                                                    <span class="fw-bold text-muted">% improvement</span>
+                                                    <span class="fw-bold text-muted">%</span>
                                                 </div>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: 600; color: #0f172a;">
-                                                X-Ray Changes *
+                                                X-Ray Changes
                                             </td>
                                             <td style="border: 1px solid #cbd5e1; padding: 8px 12px;">
                                                 <field name="xray_change_milestone"
                                                        nolabel="1"
                                                        required="assurance_milestone"
-                                                       placeholder="Select X-Ray change milestone..."/>
+                                                       placeholder="Yes / No"/>
                                             </td>
                                         </tr>
                                     </tbody>

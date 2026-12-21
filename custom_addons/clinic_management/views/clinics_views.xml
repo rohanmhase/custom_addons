@@ -6,50 +6,64 @@
         <field name="name">clinic.clinic.kanban</field>
         <field name="model">clinic.clinic</field>
         <field name="arch" type="xml">
-            <kanban>
+            <kanban default_order="overall_perf_rank asc, overall_perf_score asc, name asc">
                 <field name="id"/>
                 <field name="name"/>
+                <field name="display_name_for_tile"/>
+                <field name="dynamic_kpi_html"/>
                 <field name="code"/>
                 <field name="monthly_target"/>
                 <field name="monthly_achieved"/>
                 <field name="target_pct"/>
-                <field name="ppc"/>
-                <field name="recovery"/>
-                <field name="happiness_score"/>
-                <field name="pptc"/>
-                <field name="npc"/>
-                <field name="ext_1_20"/>
-                <field name="ext_20_plus"/>
-                <field name="conversions"/>
+                <field name="target_bar_style"/>
+                <field name="target_badge_style"/>
+                <field name="target_band_style"/>
+                <field name="overall_perf_score"/>
+                <field name="overall_perf_zone"/>
+                <field name="overall_perf_rank"/>
+                <field name="overall_header_style"/>
+                <field name="overall_band_style"/>
+                <field name="daily_achievable_target"/>
+                <field name="gmb_review_count"/>
+                <field name="gmb_store_code" placeholder="e.g. RA-DADAR-01"/>
+                <field name="gmb_rating"/>
+                <field name="today_achieved"/>
+                <field name="target_remaining_days"/>
+                <field name="target_end_date"/>
+                <field name="target_start_date"/>
 
                 <templates>
-                    <t t-name="kanban-box">
+<t t-name="kanban-box">
                         <div style="padding: 8px 14px; background: transparent; border: none; box-shadow: none;">
-                            <div class="bg-white p-0 overflow-hidden"
-                                 style="border: 1.5px solid #cbd5e1; border-radius: 12px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08); font-variant-numeric: tabular-nums;">
-                                <!-- 1. High-Contrast Header Band -->
+                            <div class="bg-white p-0 ra-clinic-card"
+                                 style="border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); font-variant-numeric: tabular-nums;">
+                                <!-- 1. Clean Neutral Header -->
                                 <div class="px-3 py-2 d-flex justify-content-between align-items-center gap-2"
-                                     style="background: #71639e; border-bottom: 1px solid #0f172a;">
-                                    <a type="action"
-                                       name="patient_management.action_patient"
-                                       context="{'search_default_clinic_id': id, 'default_clinic_id': id}"
-                                       class="text-decoration-none text-truncate"
-                                       t-att-title="record.name.value">
-                                        <t t-set="raw_name" t-value="(record.name.value || '').trim()"/>
-                                        <t t-set="knee_prefix" t-value="'ResearchAyu Knee Expert Clinic,'"/>
-                                        <t t-set="spine_prefix" t-value="'ResearchAyu Spine Expert Clinic,'"/>
-                                        <t t-set="clean_name" t-value="raw_name.startsWith(knee_prefix) ? ('Knee, ' + raw_name.slice(knee_prefix.length).trim()) : (raw_name.startsWith(spine_prefix) ? ('Spine, ' + raw_name.slice(spine_prefix.length).trim()) : raw_name)"/>
-                                        <strong style="color: #ffffff; font-size: 13.5px; font-weight: 600; letter-spacing: 0.1px;">
-                                            <t t-esc="clean_name"/>
-                                        </strong>
-                                    </a>
-                                    <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; color: #f8fafc; background: #334155; border: 1px solid #475569; border-radius: 5px; padding: 2px 8px; white-space: nowrap;">
+                                     t-att-style="record.overall_header_style.value">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <span t-if="record.gmb_rating.raw_value > 0"
+                                              t-attf-title="GMB Rating (#{record.gmb_review_count.raw_value || 0} reviews)"
+                                              style="display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding-right: 8px; border-right: 1px solid #cbd5e1; font-size: 12px; font-weight: 700; color: #0f172a; line-height: 1; font-variant-numeric: tabular-nums;">
+                                            <span style="color: #d97706; font-size: 12.5px;">&#9733;</span>
+                                            <t t-esc="record.gmb_rating.raw_value.toFixed(1)"/>
+                                        </span>
+                                        <a type="action"
+                                           name="patient_management.action_patient"
+                                           context="{'search_default_clinic_id': id, 'default_clinic_id': id}"
+                                           class="text-decoration-none text-truncate"
+                                           t-att-title="record.name.value">
+                                            <strong style="color: #0f172a; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em;">
+                                                <t t-esc="record.display_name_for_tile.value || record.name.value"/>
+                                            </strong>
+                                        </a>
+                                    </div>
+                                    <span style="display: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; font-weight: 600; color: #475569; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px; white-space: nowrap; flex-shrink: 0;">
                                         <field name="code"/>
                                     </span>
                                 </div>
 
-                                <!-- 2. Revenue Target vs Achieved Band -->
-                                <div class="px-3 py-2" style="background: #ffffff; border-bottom: 1px solid #cbd5e1;">
+                                <!-- 2. Revenue Target vs Achieved Band (Dynamic Range + Pastel/Gradient) -->
+                                <div class="px-3 py-2" t-att-style="record.overall_band_style.value">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-1" style="font-size: 12px;">
                                         <div>
                                             <span style="color: #64748b; font-size: 11px; font-weight: 500;">Target </span>
@@ -58,53 +72,31 @@
                                         <div class="d-flex align-items-center gap-2">
                                             <div>
                                                 <span style="color: #64748b; font-size: 11px; font-weight: 500;">Achieved </span>
-                                                <span style="font-weight: 700; color: #047857;"><field name="monthly_achieved"/></span>
+                                                <span style="font-weight: 700; color: #0f172a;"><field name="monthly_achieved"/></span>
                                             </div>
-                                            <span style="font-size: 10.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 999px; padding: 1px 7px;">
+                                            <span t-att-style="record.target_badge_style.value">
                                                 <t t-esc="record.target_pct.raw_value || 0"/>%
                                             </span>
                                         </div>
                                     </div>
-                                    <div class="progress mt-2" style="height: 5px; background-color: #e2e8f0; border-radius: 999px;">
-                                        <div class="progress-bar" role="progressbar"
-                                             t-attf-style="width: #{record.target_pct.raw_value || 0}%; background-color: #0f766e; border-radius: 999px;"/>
+                                    <div class="progress mt-2" style="height: 4px; background-color: #f1f5f9; border-radius: 999px;">
+                                        <div class="progress-bar" role="progressbar" t-att-style="record.target_bar_style.value"/>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mt-1" style="font-size: 10.5px; color: #475569;">
+                                        <span t-attf-title="#{record.target_start_date.value} → #{record.target_end_date.value}">
+                                            <t t-esc="record.target_remaining_days.raw_value || 0"/> days left
+                                        </span>
+                                        <span t-if="record.monthly_target.raw_value > 0" style="white-space: nowrap;">
+                                            Today: <strong style="color: #0f172a;">₹<t t-esc="(record.today_achieved.raw_value || 0).toLocaleString('en-IN')"/></strong>
+                                            <span style="color: #94a3b8;"> · </span>
+                                            DRR: <strong style="color: #0f172a;">₹<t t-esc="(record.daily_achievable_target.raw_value || 0).toLocaleString('en-IN')"/></strong>
+                                        </span>
                                     </div>
                                 </div>
 
-                                <!-- 3. Responsive Metric Grid: 2x4 on Mobile/Narrow, 4x2 on Desktop -->
-                                <div class="row row-cols-2 row-cols-lg-4 g-0">
-                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">PPC</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ppc"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">Recovery</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="recovery"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2" style="background: #f8fafc; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">Happiness</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="happiness_score"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">PPTC</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="pptc"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">NPC</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="npc"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2 bg-white" style="border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">Conv.</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="conversions"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2" style="background: #f8fafc; border-right: 1px solid #e2e8f0;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 1–20</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_1_20"/></div>
-                                    </div>
-                                    <div class="col px-3 py-2" style="background: #f8fafc;">
-                                        <div style="font-size: 10.5px; font-weight: 500; color: #64748b; line-height: 1.2;">EXT 20+</div>
-                                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;"><field name="ext_20_plus"/></div>
-                                    </div>
+                                <!-- 3. Dynamic Metabase KPI Boxes -->
+                                <div t-if="record.dynamic_kpi_html.raw_value">
+                                    <t t-out="record.dynamic_kpi_html.raw_value"/>
                                 </div>
                             </div>
                         </div>
@@ -117,12 +109,16 @@
     <record id="view_clinic_tree" model="ir.ui.view">
         <field name="name">clinic.clinic.tree</field>
         <field name="model">clinic.clinic</field>
+        <field name="priority">1</field>
         <field name="arch" type="xml">
             <tree>
-                <field name="name"/>
+                <field name="display_name_for_tile" string="Tile Name"/>
+                <field name="name" string="DB Clinic Name"/>
                 <field name="code"/>
-                <field name="address"/>
-                <field name="phone"/>
+                <field name="monthly_target"/>
+                <field name="monthly_achieved"/>
+                <field name="phone" optional="show"/>
+                <field name="address" optional="hide"/>
             </tree>
         </field>
     </record>
@@ -146,6 +142,8 @@
                     <group>
                         <group string="Clinic Details">
                             <field name="name"/>
+                            <field name="tile_display_name" placeholder="e.g. Vashi Knee"/>
+                            <field name="display_name_for_tile" readonly="1" string="Shown on Tile"/>
                             <field name="code"/>
                             <field name="address"/>
                             <field name="phone"/>
@@ -153,21 +151,38 @@
                             <field name="is_sub_clinic"/>
                             <field name="is_closed"/>
                         </group>
-                        <group string="Current Month Performance">
+                        <group string="Target &amp; Performance">
+                            <field name="target_start_date" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_start_date" readonly="1" groups="!clinic_management.group_clinic_administrator"/>
+                            <field name="target_end_date" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_end_date" readonly="1" groups="!clinic_management.group_clinic_administrator"/>
                             <field name="monthly_target" groups="clinic_management.group_clinic_administrator"/>
                             <field name="monthly_target" readonly="1" groups="!clinic_management.group_clinic_administrator"/>
                             <field name="monthly_achieved" readonly="1"/>
-                            <field name="ppc" readonly="1"/>
-                            <field name="recovery" readonly="1"/>
-                            <field name="happiness_score" readonly="1"/>
-                            <field name="pptc" readonly="1"/>
-                            <field name="npc" readonly="1"/>
-                            <field name="conversions" readonly="1"/>
-                            <field name="ext_1_20" readonly="1"/>
-                            <field name="ext_20_plus" readonly="1"/>
+                            <field name="target_pct" readonly="1" string="Target %"/>
+                            <field name="target_total_days" readonly="1"/>
+                            <field name="target_remaining_days" readonly="1"/>
+                            <field name="daily_target_base" readonly="1"/>
+                            <field name="daily_achievable_target" readonly="1"/>
+                            <field name="target_color_style" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_green_threshold" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_green_color" widget="color" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_yellow_threshold" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_yellow_color" widget="color" groups="clinic_management.group_clinic_administrator"/>
+                            <field name="target_red_color" widget="color" groups="clinic_management.group_clinic_administrator"/>
                         </group>
                     </group>
                     <notebook>
+                        <page string="Dynamic KPIs">
+                            <field name="kpi_value_ids" readonly="1">
+                                <tree>
+                                    <field name="box_name" string="KPI Box"/>
+                                    <field name="value" string="Value"/>
+                                    <field name="display_format" string="Format"/>
+                                    <field name="last_synced_at" string="Last Reconciled"/>
+                                </tree>
+                            </field>
+                        </page>
                         <page string="Monthly History">
                             <field name="performance_history_ids" readonly="1">
                                 <tree>
@@ -224,6 +239,10 @@
                             type="object"
                             string="Sync Metabase Now"
                             class="oe_highlight"/>
+                    <button name="action_sync_gmb_now"
+                            type="object"
+                            string="Sync GMB Now"
+                            invisible="not gmb_card_id or auth_mode != 'api_key'"/>
                 </header>
                 <sheet>
                     <group>
@@ -238,6 +257,16 @@
                             <field name="api_key" password="True" invisible="auth_mode != 'api_key'" required="auth_mode == 'api_key'"/>
                             <field name="card_id" invisible="auth_mode != 'api_key'" required="auth_mode == 'api_key'"/>
                             <field name="public_json_url" invisible="auth_mode != 'public_url'" required="auth_mode == 'public_url'"/>
+                        </group>
+                    </group>
+                    <group string="GMB Ratings Sync (Optional)" invisible="auth_mode != 'api_key'">
+                        <group>
+                            <field name="gmb_card_id"/>
+                            <field name="gmb_clinic_col"/>
+                        </group>
+                        <group>
+                            <field name="gmb_rating_col"/>
+                            <field name="gmb_reviews_col"/>
                         </group>
                     </group>
                     <div class="alert alert-info mt-3" role="alert">
@@ -256,10 +285,24 @@
         <field name="view_mode">tree,form</field>
     </record>
 
-    <menuitem id="menu_clinic_metabase_config"
-              name="Metabase Connector"
-              parent="menu_clinic_root"
-              sequence="90"
-              groups="clinic_management.group_clinic_administrator"
-              action="action_clinic_metabase_config"/>
+    <!-- Metabase Connector menu moved under Tile Config -->
+
+    <record id="view_clinic_search" model="ir.ui.view">
+        <field name="name">clinic.clinic.search</field>
+        <field name="model">clinic.clinic</field>
+        <field name="arch" type="xml">
+            <search string="Clinics">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="tile_display_name"/>
+                <separator/>
+                <filter name="filter_zone_red" string="Danger (Red)" domain="[('overall_perf_zone', '=', 'red')]"/>
+                <filter name="filter_zone_yellow" string="Warning (Yellow)" domain="[('overall_perf_zone', '=', 'yellow')]"/>
+                <filter name="filter_zone_green" string="Healthy (Green)" domain="[('overall_perf_zone', '=', 'green')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_perf_zone" string="Performance Zone" context="{'group_by': 'overall_perf_zone'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
 </odoo>
