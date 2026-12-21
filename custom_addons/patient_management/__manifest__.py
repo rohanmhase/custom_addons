@@ -41,6 +41,9 @@
     ],
     'assets': {
         'web.assets_backend': [
+            'patient_management/static/src/js/slotting_calendar_widget.js',
+            'patient_management/static/src/xml/slotting_calendar_widget.xml',
+            'patient_management/static/src/css/slotting_calendar_widget.css',
             'patient_management/static/src/css/form.css',
             'patient_management/static/src/js/prescription_form_controller.js',
             'patient_management/static/src/css/prescription_styles.css',

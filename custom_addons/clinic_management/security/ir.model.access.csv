@@ -8,3 +8,5 @@ access_clinic_region_administrator,access.clinic.region.administrator,model_clin
 access_clinic_monthly_performance_admin,access.clinic.monthly.performance.admin,model_clinic_monthly_performance,group_clinic_administrator,1,1,1,1
 access_clinic_monthly_performance_user,access.clinic.monthly.performance.user,model_clinic_monthly_performance,group_clinic_user,1,0,0,0
 access_clinic_metabase_config_admin,access.clinic.metabase.config.admin,model_clinic_metabase_config,group_clinic_administrator,1,1,1,1
+access_clinic_kpi_box_user,clinic.kpi.box.user,model_clinic_kpi_box,base.group_user,1,1,1,1
+access_clinic_kpi_value_user,clinic.kpi.value.user,model_clinic_kpi_value,base.group_user,1,1,1,1

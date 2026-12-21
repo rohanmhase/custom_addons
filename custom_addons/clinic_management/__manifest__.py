@@ -18,10 +18,12 @@
         'views/res_company_views.xml',
         'views/pos_session_edit.xml',
         'views/report_invoice.xml',
+        'views/clinic_tile_config_views.xml',
         'data/clinic_perf_cron.xml'
         # 'views/pos_session_view.xml',
     ],
     "assets": {
+        'web.assets_backend': ['clinic_management/static/src/css/kpi_tooltip.css'],
         'point_of_sale._assets_pos': [
             "clinic_management/static/src/js/product_screen.js",
             "clinic_management/static/src/js/pos_cc_validation.js",

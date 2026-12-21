@@ -1,0 +1,155 @@
+<odoo>
+    <!-- 1. Editable list for Tile Display Names & Target Color Style -->
+    <record id="view_clinic_display_name_tree" model="ir.ui.view">
+        <field name="name">clinic.clinic.display.name.tree</field>
+        <field name="model">clinic.clinic</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <tree editable="bottom" create="false" delete="false">
+                <field name="name" readonly="1" string="DB Clinic Name"/>
+                <field name="code" readonly="1"/>
+                <field name="tile_display_name" placeholder="e.g. Vashi Knee"/>
+                <field name="display_name_for_tile" readonly="1" string="Shown on Tile"/>
+                <field name="target_color_style" string="Target Color"/>
+                <field name="target_green_color" widget="color" string="Green" optional="show"/>
+                <field name="target_yellow_color" widget="color" string="Yellow" optional="show"/>
+                <field name="target_red_color" widget="color" string="Red" optional="show"/>
+                <field name="target_start_date" optional="show"/>
+                <field name="target_end_date" optional="show"/>
+                <field name="gmb_store_code" optional="show" placeholder="RA-DADAR-01"/>
+                <field name="gmb_rating" optional="show"/>
+                <field name="gmb_review_count" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="action_clinic_display_names" model="ir.actions.act_window">
+        <field name="name">Tile Display Names</field>
+        <field name="res_model">clinic.clinic</field>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="view_clinic_display_name_tree"/>
+    </record>
+
+    <!-- 2. Clean, spacious KPI Box List View (click row to configure in Form) -->
+    <record id="view_clinic_kpi_box_tree" model="ir.ui.view">
+        <field name="name">clinic.kpi.box.tree</field>
+        <field name="model">clinic.kpi.box</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="sequence" widget="handle"/>
+                <field name="name" string="KPI Label" decoration-bf="1"/>
+                <field name="metabase_question_id" string="Question ID"/>
+                <field name="metabase_value_col" string="Value Column"/>
+                <field name="display_format" string="Format"/>
+                <field name="formula" optional="show"/>
+                <field name="description" optional="hide"/>
+                <field name="enable_color_zones" string="Color Zones" widget="boolean_toggle"/>
+                <field name="color_style" string="Style" optional="show"/>
+                <field name="last_synced_at" string="Last Reconciled" optional="show"/>
+                <field name="active" widget="boolean_toggle"/>
+                <button name="action_reconcile_from_metabase"
+                        type="object"
+                        string="Reconcile"
+                        class="btn-link"
+                        icon="fa-refresh"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- 3. Spacious KPI Box Form View with Color Pickers & Live Preview -->
+    <record id="view_clinic_kpi_box_form" model="ir.ui.view">
+        <field name="name">clinic.kpi.box.form</field>
+        <field name="model">clinic.kpi.box</field>
+        <field name="arch" type="xml">
+            <form string="KPI Box Configuration">
+                <header>
+                    <button name="action_reconcile_from_metabase"
+                            type="object"
+                            string="Reconcile Now"
+                            class="oe_highlight"
+                            icon="fa-refresh"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" string="KPI Box Label"/>
+                        <h1>
+                            <field name="name" placeholder="e.g. PPC, NPC, Recovery, EXT 20+"/>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="Metabase Source">
+                            <field name="metabase_question_id"/>
+                            <field name="metabase_clinic_col" placeholder="e.g. Clinic Name"/>
+                            <field name="metabase_value_col" placeholder="e.g. 20-40 Ext %"/>
+                            <field name="use_date_filter" widget="boolean_toggle"/>
+                        </group>
+                        <group string="Display Settings">
+                            <field name="display_format"/>
+                            <field name="sequence"/>
+                            <field name="weightage"/>
+                            <field name="active" widget="boolean_toggle"/>
+                            <field name="last_synced_at" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <group string="Info Tooltip (! Icon)">
+                        <field name="formula" placeholder="e.g. Total Collection / Paying Patients"/>
+                        <field name="description" placeholder="Short explanation shown under the formula"/>
+                    </group>
+
+                    <group string="Color Zones &amp; Styling">
+                        <group>
+                            <field name="enable_color_zones" widget="boolean_toggle"/>
+                            <field name="threshold_direction" invisible="not enable_color_zones"/>
+                            <field name="color_scope" widget="radio" invisible="not enable_color_zones"/>
+                            <field name="color_style" widget="radio" invisible="not enable_color_zones"/>
+                        </group>
+                        <group invisible="not enable_color_zones">
+                            <field name="green_threshold"/>
+                            <field name="green_color" widget="color"/>
+                            <field name="yellow_threshold"/>
+                            <field name="yellow_color" widget="color"/>
+                            <field name="red_color" widget="color"/>
+                        </group>
+                    </group>
+
+                    <group string="Live Preview" invisible="not enable_color_zones">
+                        <field name="color_preview_html" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_clinic_kpi_boxes" model="ir.actions.act_window">
+        <field name="name">KPI Boxes (Metabase)</field>
+        <field name="res_model">clinic.kpi.box</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- 4. Unified Tile Config menu under Clinics -->
+    <menuitem id="menu_clinic_tile_config"
+              name="Tile Config"
+              parent="clinic_management.menu_clinic_root"
+              groups="clinic_management.group_clinic_administrator"
+              sequence="95"/>
+
+    <menuitem id="menu_clinic_metabase_config"
+              name="Metabase Connector"
+              parent="menu_clinic_tile_config"
+              action="clinic_management.action_clinic_metabase_config"
+              sequence="5"/>
+
+    <menuitem id="menu_clinic_display_names"
+              name="Tile Display Names"
+              parent="menu_clinic_tile_config"
+              action="action_clinic_display_names"
+              sequence="10"/>
+
+    <menuitem id="menu_clinic_kpi_boxes"
+              name="KPI Boxes (Metabase)"
+              parent="menu_clinic_tile_config"
+              action="action_clinic_kpi_boxes"
+              sequence="20"/>
+</odoo>

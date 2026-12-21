@@ -1,0 +1,124 @@
+.ra-kpi-info {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    margin-right: 4px;
+    border-radius: 9999px;
+    border: 1px solid #94a3b8;
+    color: #64748b;
+    background: #f8fafc;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    vertical-align: middle;
+    outline: none;
+}
+.ra-kpi-info:hover,
+.ra-kpi-info:focus {
+    border-color: #0f172a;
+    color: #0f172a;
+    background: #ffffff;
+}
+.ra-kpi-tip {
+    display: none;
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    width: 210px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: left;
+    white-space: normal;
+    z-index: 1050;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    pointer-events: none;
+}
+.ra-kpi-tip strong {
+    display: block;
+    color: #fde68a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    margin-bottom: 2px;
+}
+.ra-kpi-info:hover .ra-kpi-tip,
+.ra-kpi-info:focus .ra-kpi-tip {
+    display: block !important;
+}
+
+/* Modern KPI Formula Tooltip */
+.ra-kpi-info .ra-kpi-tip {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    min-width: 230px !important;
+    max-width: 310px !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+    text-align: left !important;
+    white-space: normal !important;
+    z-index: 9999 !important;
+}
+.ra-kpi-info .ra-kpi-tip::after,
+.ra-kpi-info .ra-kpi-tip::before {
+    border-top-color: #ffffff !important;
+}
+
+/* Prevent KPI formula tooltip clipping on right column */
+.ra-kpi-info .ra-kpi-tip {
+    box-sizing: border-box !important;
+    min-width: 210px !important;
+    max-width: 240px !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+}
+.ra-kpi-info .ra-kpi-tip.ra-kpi-tip-right {
+    left: auto !important;
+    right: -12px !important;
+    transform: none !important;
+}
+.ra-kpi-info .ra-kpi-tip.ra-kpi-tip-right::after,
+.ra-kpi-info .ra-kpi-tip.ra-kpi-tip-right::before {
+    left: auto !important;
+    right: 16px !important;
+}
+
+/* Allow KPI formula tooltips to escape top/side of card */
+.ra-clinic-card {
+    overflow: visible !important;
+}
+.ra-clinic-card > div:first-child {
+    border-top-left-radius: 7px;
+    border-top-right-radius: 7px;
+}
+.o_kanban_record:has(.ra-kpi-info:hover),
+.o_kanban_record:has(.ra-kpi-info:focus) {
+    position: relative;
+    z-index: 50;
+}
+
+/* Match normal clinic card width in grouped Kanban (e.g. Group By Performance Zone) */
+.o_kanban_grouped:has(.ra-clinic-card) .o_kanban_group {
+    flex: 0 0 360px !important;
+    min-width: 360px !important;
+    max-width: 380px !important;
+}
+.o_kanban_grouped:has(.ra-clinic-card) .o_kanban_record {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+.o_kanban_grouped:has(.ra-clinic-card) .o_kanban_record > div,
+.o_kanban_grouped:has(.ra-clinic-card) .ra-clinic-card {
+    width: 100% !important;
+    box-sizing: border-box !important;
+}

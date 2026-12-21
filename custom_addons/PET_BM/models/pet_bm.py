@@ -1,5 +1,5 @@
-from odoo import models, fields, api, tools
-from odoo.exceptions import ValidationError
+from odoo import _, models, fields, api, tools
+from odoo.exceptions import UserError, ValidationError
 from datetime import date, timedelta
 from markupsafe import Markup
 
@@ -1000,16 +1000,37 @@ class BMFollowupLog(models.Model):
                               tracking=True)
 
     offered_price = fields.Float(string="Initial Offered Price", tracking=True)
-    total_therapies_included = fields.Integer(string="Initial Therapies Included", tracking=True)
+    total_therapies_included = fields.Integer(string="Suggested Plan", tracking=True)
 
     total_lifetime_paid = fields.Float(
-        string="Total Paid Amount",
-        compute="_compute_lifetime_booked_revenue",
+        string="Suggested Plan Price",
+        tracking=True,
     )
     total_lifetime_therapies = fields.Integer(
-        string="Total Lifetime Therapies",
-        compute="_compute_lifetime_booked_revenue",
+        string="Plan Taken",
+        tracking=True,
     )
+    plan_taken_days_locked = fields.Boolean(compute="_compute_plan_taken_locks")
+    plan_taken_value_locked = fields.Boolean(compute="_compute_plan_taken_locks")
+
+    @api.depends("total_lifetime_therapies", "total_lifetime_paid")
+    def _compute_plan_taken_locks(self):
+        for rec in self:
+            orig = rec._origin
+            rec.plan_taken_days_locked = bool(orig and (orig.total_lifetime_therapies or 0) > 0)
+            rec.plan_taken_value_locked = bool(orig and (orig.total_lifetime_paid or 0.0) > 0.0)
+
+    def write(self, vals):
+        for rec in self:
+            if "total_lifetime_therapies" in vals and (rec.total_lifetime_therapies or 0) > 0:
+                if vals["total_lifetime_therapies"] != rec.total_lifetime_therapies:
+                    raise UserError(_("Plan Taken is already set and cannot be changed."))
+            if "total_lifetime_paid" in vals and (rec.total_lifetime_paid or 0.0) > 0.0:
+                if vals["total_lifetime_paid"] != rec.total_lifetime_paid:
+                    raise UserError(_("Suggested Plan Price is already set and cannot be changed."))
+                if 'total_therapies_included' in vals and rec.total_therapies_included and vals['total_therapies_included'] != rec.total_therapies_included:
+                    raise UserError(_("Suggested Plan is already set and cannot be changed."))
+        return super().write(vals)
     paid_enrollment_count = fields.Integer(
         string="Paid Enrollments",
         compute="_compute_lifetime_booked_revenue",
@@ -1050,8 +1071,6 @@ class BMFollowupLog(models.Model):
         Enrollment = self.env['patient.enrollment']
         for rec in self:
             if not rec.patient_id:
-                rec.total_lifetime_paid = 0.0
-                rec.total_lifetime_therapies = 0
                 rec.paid_enrollment_count = 0
                 rec.paid_plans_badge = "0 Paid Plans"
                 continue
@@ -1060,8 +1079,6 @@ class BMFollowupLog(models.Model):
                 ('payment_state', '=', 'paid'),
                 ('active', '=', True),
             ])
-            rec.total_lifetime_paid = sum(paid_enrs.mapped('total_amount'))
-            rec.total_lifetime_therapies = sum(paid_enrs.mapped('total_sessions'))
             count = len(paid_enrs)
             rec.paid_enrollment_count = count
             rec.paid_plans_badge = f"{count} Paid Plan" if count == 1 else f"{count} Paid Plans"

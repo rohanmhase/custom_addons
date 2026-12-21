@@ -72,11 +72,29 @@ class Enrollment(models.Model):
 
     slotting_frequency = fields.Selection([
         ('everyday', 'Everyday'),
+        ('weekly', 'Weekly'),
+        ('monthly', 'Monthly'),
+        ('yearly', 'Yearly'),
+        # Legacy values kept so existing records don't break on upgrade
         ('once', 'Once a week'),
         ('twice', 'Twice a week'),
         ('thrice', 'Thrice a week'),
+        ('once_month', 'Once a month'),
+        ('twice_month', 'Twice a month'),
+        ('thrice_month', 'Thrice a month'),
         ('custom', 'Custom'),
     ], string="Repeat", default='everyday', tracking=True)
+    slotting_times = fields.Integer(
+        string="Times",
+        default=1,
+        tracking=True,
+        help="How many times per week, month, or year.",
+    )
+    slotting_dates = fields.Char(
+        string="Selected Dates",
+        tracking=True,
+        help="Comma-separated day-of-month numbers (e.g. 5,15) for monthly mode or YYYY-MM-DD dates for custom mode.",
+    )
     slotting_day_ids = fields.Many2many(
         'patient.slotting.day',
         'patient_enrollment_slotting_day_rel',
@@ -316,6 +334,8 @@ class Enrollment(models.Model):
             'day_sat',
             'day_sun',
             'slotting_days',
+            'slotting_dates',
+            'slotting_times',
         }
 
         incoming_fields = set(vals.keys())
@@ -395,13 +415,31 @@ class Enrollment(models.Model):
             rec.enrolled_for = ", ".join(selected)
 
     @api.depends(
+        'slotting_frequency', 'slotting_dates',
         'day_everyday',
         'day_mon', 'day_tue', 'day_wed', 'day_thu',
         'day_fri', 'day_sat', 'day_sun'
     )
     def _compute_slotting_days(self):
+        def _ord(n):
+            return f"{n}{'th' if 11 <= n % 100 <= 13 else {1:'st', 2:'nd', 3:'rd'}.get(n % 10, 'th')}"
+
         for rec in self:
-            if rec.day_everyday:
+            if rec.slotting_frequency in ('weekly', 'monthly', 'yearly', 'once_month', 'twice_month', 'thrice_month', 'custom') and rec.slotting_dates:
+                parts = [x.strip() for x in rec.slotting_dates.split(',') if x.strip()]
+                if parts:
+                    rec.slotting_days = ", ".join(parts)
+                    continue
+            if rec.slotting_frequency in ('once_month', 'twice_month', 'thrice_month'):
+                nums = sorted({int(x) for x in (rec.slotting_dates or '').split(',') if x.strip().isdigit()})
+                rec.slotting_days = (", ".join(_ord(n) for n in nums) + " of month") if nums else ""
+                continue
+            if rec.slotting_frequency == 'custom' and rec.slotting_dates:
+                parts = [x.strip() for x in rec.slotting_dates.split(',') if x.strip()]
+                if parts:
+                    rec.slotting_days = ", ".join(parts)
+                    continue
+            if rec.day_everyday or rec.slotting_frequency == 'everyday':
                 rec.slotting_days = "Everyday"
                 continue
 
@@ -523,24 +561,60 @@ class Enrollment(models.Model):
     @api.constrains(
         'total_sessions',
         'slotting_frequency',
+        'slotting_times',
+        'slotting_dates',
         'slotting_day_ids',
         'day_everyday',
         'day_mon', 'day_tue', 'day_wed', 'day_thu',
         'day_fri', 'day_sat', 'day_sun'
     )
     def _check_slotting_days_required(self):
-        expected_counts = {'once': 1, 'twice': 2, 'thrice': 3}
         for rec in self:
             if not rec.slotting_frequency:
                 raise ValidationError(_("Please select a Repeat schedule."))
-            if rec.total_sessions >= 1:
-                selected_count = sum(1 for f in self._DAY_FIELDS if getattr(rec, f))
-                if not rec.day_everyday and selected_count == 0:
-                    raise ValidationError(_("Please select at least one Slotting Day."))
-                expected = expected_counts.get(rec.slotting_frequency)
-                if expected and selected_count != expected:
+            if rec.total_sessions < 1:
+                continue
+            dates_list = [x.strip() for x in (rec.slotting_dates or '').split(',') if x.strip()]
+            if dates_list and len(dates_list) > rec.total_sessions:
+                raise ValidationError(
+                    _("You can select at most %s date(s) because Total Sessions is %s.")
+                    % (rec.total_sessions, rec.total_sessions)
+                )
+            if rec.slotting_frequency in ('weekly', 'monthly', 'yearly'):
+                if (rec.slotting_times or 0) < 1:
+                    raise ValidationError(_("Please enter at least 1 time per period."))
+                if not dates_list:
+                    raise ValidationError(_("Please select your session dates on the calendar."))
+                continue
+
+    def _check_slotting_days_required(self):
+        weekly_counts = {'once': 1, 'twice': 2, 'thrice': 3}
+        monthly_counts = {'once_month': 1, 'twice_month': 2, 'thrice_month': 3}
+        for rec in self:
+            if not rec.slotting_frequency:
+                raise ValidationError(_("Please select a Repeat schedule."))
+            if rec.total_sessions < 1:
+                continue
+            if rec.slotting_frequency in monthly_counts:
+                nums = {int(x) for x in (rec.slotting_dates or '').split(',') if x.strip().isdigit()}
+                expected = monthly_counts[rec.slotting_frequency]
+                if len(nums) != expected:
                     label = dict(rec._fields['slotting_frequency'].selection).get(rec.slotting_frequency)
-                    raise ValidationError(_("'%s' requires selecting exactly %s day(s).") % (label, expected))
+                    raise ValidationError(_("'%s' requires selecting exactly %s date(s) on the calendar.") % (label, expected))
+                continue
+            if rec.slotting_frequency == 'custom':
+                dates_list = [x.strip() for x in (rec.slotting_dates or '').split(',') if x.strip()]
+                selected_days = sum(1 for f in self._DAY_FIELDS if getattr(rec, f))
+                if not dates_list and selected_days == 0:
+                    raise ValidationError(_("Please select at least one date or day on the calendar."))
+                continue
+            selected_count = sum(1 for f in self._DAY_FIELDS if getattr(rec, f))
+            if not rec.day_everyday and selected_count == 0:
+                raise ValidationError(_("Please select at least one Slotting Day."))
+            expected = weekly_counts.get(rec.slotting_frequency)
+            if expected and selected_count != expected:
+                label = dict(rec._fields['slotting_frequency'].selection).get(rec.slotting_frequency)
+                raise ValidationError(_("'%s' requires selecting exactly %s day(s).") % (label, expected))
 
     # @api.constrains('used_sessions', 'total_sessions')
     # def _check_used_sessions(self):
