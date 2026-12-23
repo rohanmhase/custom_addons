@@ -45,6 +45,7 @@ class PatientAssessment(models.Model):
     xray_pres = fields.Boolean(string="X-Ray Prescribed")
     date_xray = fields.Date(string="Expected Date")
     comment = fields.Text(string="Comment")
+    next_followup_date = fields.Date(string="Next Followup Date")
 
     # 1. Define the default method
     def _default_assessment_lines(self):
@@ -204,6 +205,17 @@ class PatientAssessment(models.Model):
             if record.vas_score < 1 or record.vas_score > 10:
                 raise ValidationError(
                     "Please interact with the slider to select a valid Pain Scale (VAS) score between 1 and 10.")
+
+    @api.constrains('next_followup_date')
+    def _check_next_followup_date(self):
+        for record in self:
+            if (
+                    record.next_followup_date
+                    and record.next_followup_date <= fields.Date.context_today(record)
+            ):
+                raise ValidationError(
+                    "Next Followup Date must be later than today."
+                )
 
     def _ist_date(self):
 
