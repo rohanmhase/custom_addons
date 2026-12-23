@@ -167,6 +167,7 @@
                     </notebook>
                     <group>
                         <field name="comment"/>
+                        <field name="next_followup_date" required="1"/>
                     </group>
                     <div class="mb-4 mt-2">
                         <h3 class="mb-2">
