@@ -843,12 +843,22 @@
                                     <i class="fa fa-pencil me-1"/>
                                     Full Edit
                                 </button>
-                                <button class="btn btn-warning fw-bold py-2 mt-2 text-dark shadow-sm"
-                                        t-if="state.selectedAppointment.attendance_state !== 'completed' || state.is_manager"
-                                        t-on-click="() => this.unassignSlot()">
-                                    <i class="fa fa-trash me-1"/>
-                                    Delete / Unassign
-                                </button>
+                                    <div class="d-flex gap-2 mt-2"
+                                     t-if="state.selectedAppointment.attendance_state !== 'completed' || state.is_manager">
+                                    <button type="button"
+                                            class="btn btn-warning fw-bold py-2 text-dark shadow-sm flex-fill"
+                                            t-if="state.selectedAppointment.slot_type === 'patient'"
+                                            t-on-click="() => this.unassignSlot()">
+                                        <i class="fa fa-user-times me-1"/>
+                                        Unassign
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline-danger fw-bold py-2 shadow-sm flex-fill"
+                                            t-on-click="() => this.deleteSlot()">
+                                        <i class="fa fa-trash me-1"/>
+                                        Delete
+                                    </button>
+                                </div>
                             </div>
                             <t t-if="state.selectedAppointment.slot_type === 'patient'">
                                 <div class="mt-4 pt-3 border-top text-start"

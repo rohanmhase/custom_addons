@@ -643,7 +643,7 @@ export class ClinicMatrixDashboard extends Component {
 
     async unassignSlot() {
         if (this.state.slotsLocked) {
-            this.notificationService.add("Cannot delete slots while the matrix is locked.", {type: "warning"});
+            this.notificationService.add("Cannot unassign slots while the matrix is locked.", {type: "warning"});
             return;
         }
         if (!this.state.selectedAppointment) return;
@@ -661,9 +661,29 @@ export class ClinicMatrixDashboard extends Component {
             await this.refreshGrid();
             return;
         }
-        await this.orm.unlink("clinic.schedule.appointment", [appObj.id]);
-        this.notificationService.add("Slot successfully deleted from the board.", {type: "success"});
-        await this.refreshGrid();
+    }
+
+    async deleteSlot() {
+        if (this.state.slotsLocked) {
+            this.notificationService.add("Cannot delete slots while the matrix is locked.", {type: "warning"});
+            return;
+        }
+        if (!this.state.selectedAppointment) return;
+        const todayIST = DateTime.now().setZone("Asia/Kolkata").toISODate();
+        const isFutureDate = Boolean(this.state.selectedDate && this.state.selectedDate > todayIST);
+        const appObj = {...this.state.selectedAppointment};
+        this.closeActionModal();
+        if (appObj.slot_type === "patient" && !isFutureDate) {
+            this.openRemovalReasonModal(appObj, "delete");
+            return;
+        }
+        try {
+            await this.orm.unlink("clinic.schedule.appointment", [appObj.id]);
+            this.notificationService.add("Slot successfully deleted from the board.", {type: "success"});
+            await this.refreshGrid();
+        } catch (error) {
+            console.error(error);
+        }
     }
 
     async confirmRemovalWithReason() {

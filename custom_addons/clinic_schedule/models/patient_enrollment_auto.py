@@ -36,6 +36,38 @@ class ClinicScheduleAppointmentAuto(models.Model):
 class ClinicTherapistBaseReturn(models.Model):
     _inherit = 'clinic.therapist'
 
+    @api.onchange('base_branch_id')
+    def _onchange_base_branch_sync_allowed(self):
+        for rec in self:
+            if rec.base_branch_id and rec.base_branch_id.id not in rec.allowed_branch_ids.ids:
+                rec.allowed_branch_ids = [(4, rec.base_branch_id.id)]
+
+    def _ensure_base_branch_in_allowed(self):
+        if self.env.context.get('skip_base_branch_sync'):
+            return
+        for rec in self:
+            if (
+                rec.base_branch_id
+                and not rec.is_floater_request
+                and (rec.vendor_id or '').upper() != 'SELF'
+                and rec.base_branch_id.id not in rec.allowed_branch_ids.ids
+            ):
+                rec.with_context(skip_base_branch_sync=True).sudo().write({
+                    'allowed_branch_ids': [(4, rec.base_branch_id.id)]
+                })
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records._ensure_base_branch_in_allowed()
+        return records
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'base_branch_id' in vals or 'allowed_branch_ids' in vals:
+            self._ensure_base_branch_in_allowed()
+        return res
+
     @api.model
     def _cron_return_therapists_to_base_branch(self):
         """Returns therapists to base_branch_id on the next day unless they have therapies booked elsewhere."""
