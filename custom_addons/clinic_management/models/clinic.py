@@ -209,11 +209,11 @@ class ClinicMetabaseConfig(models.Model):
         rows = self._fetch_card_rows(self.gmb_card_id)
         Clinic = self.env["clinic.clinic"].sudo()
         clinics = Clinic.search([])
-        by_store_code = {
-            c.gmb_store_code.strip().upper(): c
-            for c in clinics
-            if c.gmb_store_code and c.gmb_store_code.strip()
-        }
+        by_store_code = {}
+        for c in clinics:
+            if c.gmb_store_code and c.gmb_store_code.strip():
+                code = c.gmb_store_code.strip().upper()
+                by_store_code.setdefault(code, []).append(c)
 
         updated = 0
         for row in rows or []:
@@ -222,8 +222,8 @@ class ClinicMetabaseConfig(models.Model):
             raw_code = str(row.get(self.gmb_clinic_col or "store_code") or "").strip()
             if not raw_code:
                 continue
-            clinic = by_store_code.get(raw_code.upper())
-            if not clinic:
+            matched_clinics = by_store_code.get(raw_code.upper())
+            if not matched_clinics:
                 continue
             try:
                 rating = float(row.get(self.gmb_rating_col or "rating") or 0.0)
@@ -233,11 +233,13 @@ class ClinicMetabaseConfig(models.Model):
                 reviews = int(float(row.get(self.gmb_reviews_col or "total_reviews") or 0))
             except (TypeError, ValueError):
                 reviews = 0
-            clinic.with_context(skip_perf_snapshot=True).write({
+            vals = {
                 "gmb_rating": round(rating, 1),
                 "gmb_review_count": reviews,
-            })
-            updated += 1
+            }
+            for clinic in matched_clinics:
+                clinic.with_context(skip_perf_snapshot=True).write(vals)
+                updated += 1
         return updated
 
     def action_sync_gmb_now(self):
@@ -360,6 +362,13 @@ class Clinic(models.Model):
         if not valid_clinics or not date_from or not date_to_exclusive:
             return totals
         Move = self.env["account.move"].sudo()
+        Patient = self.env["clinic.patient"].sudo() if "clinic.patient" in self.env else None
+        has_patient_sub_clinic = bool(
+            Patient is not None
+            and "base_clinic_id" in Patient._fields
+            and "partner_id" in Patient._fields
+        )
+
         has_move_clinic = "clinic_id" in Move._fields
         has_partner_clinic = "clinic_id" in self.env["res.partner"]._fields
         pos_inv_col = (
@@ -368,6 +377,18 @@ class Clinic(models.Model):
             else None
         )
         coalesce_parts, joins = [], []
+        if has_patient_sub_clinic:
+            joins.append("""
+                LEFT JOIN LATERAL (
+                    SELECT cp.base_clinic_id
+                    FROM clinic_patient cp
+                    WHERE cp.partner_id = am.partner_id
+                      AND cp.base_clinic_id IS NOT NULL
+                    ORDER BY cp.id DESC
+                    LIMIT 1
+                ) cp_lat ON TRUE
+            """)
+            coalesce_parts.append("cp_lat.base_clinic_id")
         if has_move_clinic:
             coalesce_parts.append("am.clinic_id")
         if pos_inv_col:
@@ -411,6 +432,10 @@ class Clinic(models.Model):
             if cid in totals:
                 totals[cid] = round(float(collected or 0.0), 2)
         return totals
+
+    def _get_achieved_map_for_month(self, month_start):
+        next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        return self._get_achieved_for_range(month_start, next_month)
 
     def _get_achieved_map_for_month(self, month_start):
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)

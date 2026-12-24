@@ -1012,13 +1012,15 @@ class BMFollowupLog(models.Model):
     )
     plan_taken_days_locked = fields.Boolean(compute="_compute_plan_taken_locks")
     plan_taken_value_locked = fields.Boolean(compute="_compute_plan_taken_locks")
+    suggested_plan_locked = fields.Boolean(compute="_compute_plan_taken_locks")
 
-    @api.depends("total_lifetime_therapies", "total_lifetime_paid")
+    @api.depends("total_lifetime_therapies", "total_lifetime_paid", "total_therapies_included")
     def _compute_plan_taken_locks(self):
         for rec in self:
             orig = rec._origin
             rec.plan_taken_days_locked = bool(orig and (orig.total_lifetime_therapies or 0) > 0)
             rec.plan_taken_value_locked = bool(orig and (orig.total_lifetime_paid or 0.0) > 0.0)
+            rec.suggested_plan_locked = bool(orig and (orig.total_therapies_included or 0) > 0)
 
     def write(self, vals):
         for rec in self:
@@ -1028,9 +1030,11 @@ class BMFollowupLog(models.Model):
             if "total_lifetime_paid" in vals and (rec.total_lifetime_paid or 0.0) > 0.0:
                 if vals["total_lifetime_paid"] != rec.total_lifetime_paid:
                     raise UserError(_("Suggested Plan Price is already set and cannot be changed."))
-                if 'total_therapies_included' in vals and rec.total_therapies_included and vals['total_therapies_included'] != rec.total_therapies_included:
+            if "total_therapies_included" in vals and (rec.total_therapies_included or 0) > 0:
+                if vals["total_therapies_included"] != rec.total_therapies_included:
                     raise UserError(_("Suggested Plan is already set and cannot be changed."))
         return super().write(vals)
+
     paid_enrollment_count = fields.Integer(
         string="Paid Enrollments",
         compute="_compute_lifetime_booked_revenue",
