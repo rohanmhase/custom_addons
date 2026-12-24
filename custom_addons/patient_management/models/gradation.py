@@ -1,4 +1,5 @@
 from odoo import models, fields, api
+from odoo.exceptions import ValidationError
 from datetime import datetime, timedelta, date
 
 
@@ -50,6 +51,29 @@ class GradationFollowupLine(models.Model):
     burning = fields.Selection(selection=grade_1, string="Burning")
     rashes = fields.Selection(selection=grade_1, string="Rashes")
     pain_relief = fields.Integer(string="% Pain Relief")
+
+    @api.constrains(
+        'organ_id', 'tenderness', 'stiffness', 'pain_grade', 'swelling',
+        'edema', 'rom', 'discoloration', 'crepitus', 'slr', 'burning', 'rashes', 'pain_relief'
+    )
+    def _check_gradation_scores_when_organ_selected(self):
+        score_fields = (
+            'tenderness', 'stiffness', 'pain_grade', 'swelling', 'edema', 'rom',
+            'discoloration', 'crepitus', 'slr', 'burning', 'rashes', 'pain_relief'
+        )
+        for record in self:
+            if not record.organ_id:
+                continue
+            missing_fields = [
+                record._fields[field_name].string
+                for field_name in score_fields
+                if getattr(record, field_name) in (False, None)
+            ]
+            if missing_fields:
+                raise ValidationError(
+                    "Complete all gradation scores for %s. Missing: %s."
+                    % (record.organ_id.display_name, ', '.join(missing_fields))
+                )
 
     available_organ_ids = fields.Many2many(
         'gradation.organ',

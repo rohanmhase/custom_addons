@@ -45,7 +45,7 @@ class PatientAssessment(models.Model):
     xray_pres = fields.Boolean(string="X-Ray Prescribed")
     date_xray = fields.Date(string="Expected Date")
     comment = fields.Text(string="Comment")
-    next_followup_date = fields.Date(string="Next Followup Date")
+    next_followup_date = fields.Date(string="Next Followup Date", required=True)
 
     # 1. Define the default method
     def _default_assessment_lines(self):
@@ -206,15 +206,43 @@ class PatientAssessment(models.Model):
                 raise ValidationError(
                     "Please interact with the slider to select a valid Pain Scale (VAS) score between 1 and 10.")
 
+    @api.constrains('weight')
+    def _check_weight_positive(self):
+        for record in self:
+            if record.weight <= 0:
+                raise ValidationError("Weight must be greater than 0.")
+
     @api.constrains('next_followup_date')
     def _check_next_followup_date(self):
         for record in self:
             if (
-                    record.next_followup_date
-                    and record.next_followup_date <= fields.Date.context_today(record)
+                record.next_followup_date
+                and record.next_followup_date <= fields.Date.context_today(record)
             ):
                 raise ValidationError(
                     "Next Followup Date must be later than today."
+                )
+
+    @api.constrains('gradation_line_ids')
+    def _check_required_gradation_organs(self):
+        required_categories = [
+            'knee', 'shoulder', 'tibia', 'ankle', 'thigh', 'toes', 'lumbar spine',
+        ]
+        required_organs = self.env['gradation.organ'].search([
+            ('active', '=', True),
+            ('category', 'in', required_categories),
+        ])
+
+        for record in self:
+            present_organ_ids = set(record.gradation_line_ids.mapped('organ_id').ids)
+            missing_organs = required_organs.filtered(
+                lambda organ: organ.id not in present_organ_ids
+            )
+            if missing_organs:
+                raise ValidationError(
+                    "Add every required organ to Gradation Assessment before saving. "
+                    "Missing: %s."
+                    % ', '.join(missing_organs.mapped('display_name'))
                 )
 
     def _ist_date(self):
@@ -319,6 +347,18 @@ class PatientAssessmentLine(models.Model):
         ("0", "0"), ("1", "1"), ("2", "2"),
         ("3", "3"), ("4", "4"), ("5", "5")
     ], string="Score")
+
+    @api.constrains('value')
+    def _check_symptom_score_selected(self):
+        for record in self:
+            if record.value is False or record.value is None:
+                symptom_label = dict(record._fields['key'].selection).get(
+                    record.key, record.key or ''
+                )
+                raise ValidationError(
+                    "Please select a score for every symptom before saving. Missing score: %s"
+                    % symptom_label
+                )
 
 
 class Patient(models.Model):
