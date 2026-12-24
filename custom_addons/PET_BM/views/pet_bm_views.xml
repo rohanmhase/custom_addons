@@ -7,8 +7,10 @@
         <field name="arch" type="xml">
             <form string="Escalation Ticket" create="0" delete="0">
                 <header>
-                    <button name="action_resolve" string="Mark Resolved" type="object" class="oe_highlight" invisible="status == 'resolved'"/>
-                    <button name="action_reopen" string="Reopen Ticket (PET)" type="object" class="btn-danger" invisible="status != 'resolved'"/>
+                    <button name="action_resolve" string="Mark Resolved" type="object" class="oe_highlight"
+                            invisible="status == 'resolved'"/>
+                    <button name="action_reopen" string="Reopen Ticket (PET)" type="object" class="btn-danger"
+                            invisible="status != 'resolved'"/>
                     <field name="status" widget="statusbar" statusbar_visible="pending,overdue,resolved"/>
                 </header>
                 <sheet>
@@ -34,7 +36,9 @@
                         <field name="issue_description" nolabel="1" colspan="2"/>
                     </group>
                     <group string="Action &amp; Resolution Details">
-                        <field name="resolution_remarks" nolabel="1" colspan="2" placeholder="Provide complete technical or operational resolution remarks here..." readonly="status == 'resolved'"/>
+                        <field name="resolution_remarks" nolabel="1" colspan="2"
+                               placeholder="Provide complete technical or operational resolution remarks here..."
+                               readonly="status == 'resolved'"/>
                     </group>
                 </sheet>
                 <div class="oe_chatter">
@@ -60,34 +64,41 @@
                             <field name="user_id"/>
                             <field name="call_status" readonly="is_locked" required="1"/>
                             <field name="actual_next_followup_date" required="1" readonly="is_locked"/>
-                            <field name="recommended_next_followup" readonly="1" force_save="1" invisible="call_status != 'connected'"/>
+                            <field name="recommended_next_followup" readonly="1" force_save="1"
+                                   invisible="call_status != 'connected'"/>
                         </group>
                     </group>
 
                     <!-- PROPOSED STRUCTURE MATCH -->
                     <!-- CALL DETAILS & REASONS -->
-                        <group string="CALL DETAILS &amp; REASONS" invisible="call_status != 'connected'">
-                            <group>
-                                <!-- MANDATORY FIELDS -->
-                                <field name="primary_category_id" required="call_status == 'connected'" options="{'no_create': True, 'no_open': True}"/>
-                                <field name="primary_reason_id" required="call_status == 'connected'" options="{'no_create': True, 'no_open': True}"/>
-                                <field name="role_complaint_against" required="call_status == 'connected'"/>
-                            </group>
-                            <group>
-                                <!-- OPTIONAL FIELDS (No required attribute) -->
-                                <field name="secondary_category_id" options="{'no_create': True, 'no_open': True}"/>
-                                <field name="secondary_reason_id" options="{'no_create': True, 'no_open': True}"/>
-                            </group>
-                            <field name="additional_comments" placeholder="Type comments regarding the call or complaint..." colspan="2"/>
+                    <group string="CALL DETAILS &amp; REASONS" invisible="call_status != 'connected'">
+                        <group>
+                            <!-- MANDATORY FIELDS -->
+                            <field name="primary_category_id" required="call_status == 'connected'"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="primary_reason_id" required="call_status == 'connected'"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="role_complaint_against" required="call_status == 'connected'"/>
                         </group>
+                        <group>
+                            <!-- OPTIONAL FIELDS (No required attribute) -->
+                            <field name="secondary_category_id" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="secondary_reason_id" options="{'no_create': True, 'no_open': True}"/>
+                        </group>
+                        <field name="additional_comments" placeholder="Type comments regarding the call or complaint..."
+                               colspan="2"/>
+                    </group>
 
                     <group string="STATUS UPDATE" invisible="call_status != 'connected'">
                         <group>
-                            <field name="category_id" required="call_status == 'connected'" readonly="is_locked" options="{'no_create': True, 'no_open': True}"/>
-                            <field name="subcategory_id" domain="[('category_id', '=', category_id)]" readonly="is_locked" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="category_id" required="call_status == 'connected'" readonly="is_locked"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="subcategory_id" domain="[('category_id', '=', category_id)]"
+                                   readonly="is_locked" options="{'no_create': True, 'no_open': True}"/>
                         </group>
                         <group>
-                            <field name="patient_status" readonly="is_locked" string="Treatment Status" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="patient_status" readonly="is_locked" string="Treatment Status"
+                                   options="{'no_create': True, 'no_open': True}"/>
                             <field name="outcome_status" readonly="is_locked"/>
                             <field name="reason_not_starting_stopping" readonly="is_locked"/>
                         </group>
@@ -119,8 +130,10 @@
 
                     <group string="DEMO &amp; CLINIC VISIT" invisible="call_status != 'connected'">
                         <group>
-                            <field name="demo_session_interest" widget="radio" options="{'horizontal': true}" readonly="is_locked"/>
-                            <field name="will_visit_clinic" widget="radio" options="{'horizontal': true}" readonly="is_locked"/>
+                            <field name="demo_session_interest" widget="radio" options="{'horizontal': true}"
+                                   readonly="is_locked"/>
+                            <field name="will_visit_clinic" widget="radio" options="{'horizontal': true}"
+                                   readonly="is_locked"/>
                         </group>
                         <group invisible="will_visit_clinic != 'yes'">
                             <field name="visit_date"
@@ -132,7 +145,9 @@
                         </group>
                     </group>
 
-                    <group string="COMMERCIALS &amp; DISCOUNT" style="background-color:#e8f4f8; border-radius:5px; padding:10px;" invisible="call_status != 'connected'">
+                    <group string="COMMERCIALS &amp; DISCOUNT"
+                           style="background-color:#e8f4f8; border-radius:5px; padding:10px;"
+                           invisible="call_status != 'connected'">
                         <field name="discount_offered" readonly="is_locked"/>
                     </group>
 
@@ -155,7 +170,8 @@
         <field name="arch" type="xml">
             <form string="Patient Experience Tracker" create="0">
                 <header>
-                    <button name="action_create_followup" type="object" string="Log Follow-up" class="oe_highlight" icon="fa-plus"/>
+                    <button name="action_create_followup" type="object" string="Log Follow-up" class="oe_highlight"
+                            icon="fa-plus"/>
                 </header>
                 <sheet>
                     <div class="oe_title">
@@ -174,9 +190,12 @@
                             <field name="advisor_id" readonly="1" force_save="1"/>
                         </group>
                         <group string="TRACKING STATUS">
-                            <field name="category_id" readonly="1" force_save="1" options="{'no_create': True, 'no_open': True}"/>
-                            <field name="subcategory_id" readonly="1" force_save="1" options="{'no_create': True, 'no_open': True}"/>
-                            <field name="patient_status" readonly="1" force_save="1" string="Current Treatment Status" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="category_id" readonly="1" force_save="1"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="subcategory_id" readonly="1" force_save="1"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="patient_status" readonly="1" force_save="1" string="Current Treatment Status"
+                                   options="{'no_create': True, 'no_open': True}"/>
                             <field name="priority" readonly="1" force_save="1"/>
                             <field name="escalation_needed" readonly="1" force_save="1"/>
                             <field name="task_status" readonly="1" force_save="1"/>
@@ -205,14 +224,14 @@
                     </group>
 
                     <group string="DEMO &amp; CLINIC VISIT">
-                            <group>
-                                <field name="demo_session_interest" readonly="1" force_save="1"/>
-                                <field name="will_visit_clinic" readonly="1" force_save="1"/>
-                            </group>
-                            <group invisible="will_visit_clinic != 'yes'">
-                                <field name="visit_date" readonly="1" force_save="1"/>
-                                <field name="visit_time" readonly="1" force_save="1"/>
-                            </group>
+                        <group>
+                            <field name="demo_session_interest" readonly="1" force_save="1"/>
+                            <field name="will_visit_clinic" readonly="1" force_save="1"/>
+                        </group>
+                        <group invisible="will_visit_clinic != 'yes'">
+                            <field name="visit_date" readonly="1" force_save="1"/>
+                            <field name="visit_time" readonly="1" force_save="1"/>
+                        </group>
                     </group>
 
                     <group string="DETAILS">
@@ -229,7 +248,8 @@
                             <field name="referral_name" invisible="not referral_given" readonly="1" force_save="1"/>
                             <field name="referral_contact" invisible="not referral_given" readonly="1" force_save="1"/>
                             <field name="review_given" readonly="1" force_save="1"/>
-                            <field name="review_link" widget="url" invisible="not review_given" readonly="1" force_save="1"/>
+                            <field name="review_link" widget="url" invisible="not review_given" readonly="1"
+                                   force_save="1"/>
                         </group>
                     </group>
 
@@ -293,7 +313,8 @@
                 <field name="patient_mrn"/>
                 <field name="phone_number"/>
                 <separator/>
-                <filter string="High Pain (7+)" name="high_pain" domain="['|', ('pain_walking_score', '&gt;=', 7), ('pain_resting_score', '&gt;=', 7)]"/>
+                <filter string="High Pain (7+)" name="high_pain"
+                        domain="['|', ('pain_walking_score', '&gt;=', 7), ('pain_resting_score', '&gt;=', 7)]"/>
                 <filter string="Low Satisfaction" name="low_sat" domain="[('satisfaction_score', '&lt;', 5)]"/>
                 <group expand="0" string="Group By">
                     <filter string="Clinic" name="group_clinic" context="{'group_by': 'clinic_id'}"/>
@@ -349,7 +370,8 @@
         <field name="arch" type="xml">
             <form string="BM Follow-up Log" create="0">
                 <header>
-                    <button name="action_back_to_patient" string="Back to Patient" type="object" class="btn-secondary" icon="fa-arrow-left"/>
+                    <button name="action_back_to_patient" string="Back to Patient" type="object" class="btn-secondary"
+                            icon="fa-arrow-left"/>
                 </header>
                 <sheet>
                     <group>
@@ -367,7 +389,7 @@
                             <div class="d-flex justify-content-end mb-2">
                                 <span class="badge rounded-pill px-2 py-1"
                                       style="background: #dcfce7; color: #166534; font-weight: 600; font-size: 11px;">
-</span>
+                                </span>
                             </div>
                             <div class="row g-3 my-0">
                                 <!-- 1. SUGGESTED PLAN -->
@@ -378,11 +400,15 @@
                                              style="font-size: 11px; letter-spacing: 0.05em; color: #64748b;">
                                             Suggested Plan
                                         </div>
+                                        <field name="suggested_plan_locked" invisible="1"/>
                                         <field name="total_therapies_included"
                                                nolabel="1"
                                                placeholder="e.g. 25"
                                                class="fw-bold"
-                                               style="font-size: 18px; color: #0f172a;" readonly="total_therapies_included &gt; 0"/>
+                                               style="font-size: 18px; color: #0f172a;"
+                                               readonly="suggested_plan_locked"/>
+
+
                                     </div>
                                 </div>
 
@@ -442,8 +468,12 @@
 
                     <!-- DYNAMIC EXCLAMATION ALERT BANNER -->
                     <field name="has_active_tickets" invisible="1"/>
-                    <div class="alert alert-danger" role="alert" invisible="not has_active_tickets" style="margin-bottom: 10px;">
-                        <i class="fa fa-exclamation-triangle fa-lg"/> <strong>Attention BM:</strong> This patient has unresolved or overdue SLA Tickets! Please check the Patient SLA Tickets tab.
+                    <div class="alert alert-danger" role="alert" invisible="not has_active_tickets"
+                         style="margin-bottom: 10px;">
+                        <i class="fa fa-exclamation-triangle fa-lg"/>
+                        <strong>Attention BM:</strong>
+                        This patient has unresolved or overdue SLA Tickets! Please check
+                        the Patient SLA Tickets tab.
                     </div>
 
                     <notebook>
@@ -461,10 +491,12 @@
                                     <sheet>
                                         <group>
                                             <field name="timestamp" readonly="1" force_save="1"/>
-                                            <field name="user_id" readonly="1" force_save="1" widget="many2one_avatar_user"/>
+                                            <field name="user_id" readonly="1" force_save="1"
+                                                   widget="many2one_avatar_user"/>
                                         </group>
                                         <group>
-                                            <field name="action_taken" required="1" placeholder="What action was taken?"/>
+                                            <field name="action_taken" required="1"
+                                                   placeholder="What action was taken?"/>
                                             <field name="remarks" placeholder="Any additional remarks or notes..."/>
                                         </group>
                                     </sheet>
@@ -529,7 +561,8 @@
                 <field name="patient_id"/>
                 <field name="assigned_bm_id"/>
                 <field name="ticket_type"/>
-                <filter string="Active / Overdue" name="active_tickets" domain="[('status', 'in', ['pending', 'overdue'])]"/>
+                <filter string="Active / Overdue" name="active_tickets"
+                        domain="[('status', 'in', ['pending', 'overdue'])]"/>
                 <filter string="Resolved" name="resolved_tickets" domain="[('status', '=', 'resolved')]"/>
                 <separator/>
                 <filter string="Business Manager" name="type_bm" domain="[('ticket_type', '=', 'bm')]"/>
@@ -598,7 +631,7 @@
         <field name="state">code</field>
         <field name="code">
             if records:
-                records.action_sync_retroactive_todos()
+            records.action_sync_retroactive_todos()
         </field>
     </record>
 
@@ -615,7 +648,8 @@
     </record>
 
     <menuitem id="menu_pet_config_root" name="Configuration" parent="menu_pet_escalation_root" sequence="99"/>
-    <menuitem id="menu_pet_reason_category" name="Reason Categories" parent="menu_pet_config_root" action="action_pet_reason_category"/>
+    <menuitem id="menu_pet_reason_category" name="Reason Categories" parent="menu_pet_config_root"
+              action="action_pet_reason_category"/>
     <menuitem id="menu_pet_reason" name="Reasons" parent="menu_pet_config_root" action="action_pet_reason"/>
 
 </odoo>
