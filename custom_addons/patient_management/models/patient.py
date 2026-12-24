@@ -708,9 +708,9 @@ class Patient(models.Model):
 
     @api.constrains('enroll_date')
     def _check_visit_date(self):
-        today = date.today()
         for record in self:
-            if record.enroll_date and record.enroll_date > today:
+            today_ist = record._ist_date()
+            if record.enroll_date and record.enroll_date > today_ist:
                 raise ValidationError(
                     _("The visit date must be today or earlier.")
                 )
