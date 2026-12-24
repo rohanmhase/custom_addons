@@ -78,73 +78,73 @@
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="tenderness"/>
-                                    <field name="tenderness" widget="radio" nolabel="1"
+                                    <field name="tenderness" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="stiffness"/>
-                                    <field name="stiffness" widget="radio" nolabel="1"
+                                    <field name="stiffness" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="pain_grade"/>
-                                    <field name="pain_grade" widget="radio" nolabel="1"
+                                    <field name="pain_grade" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="swelling"/>
-                                    <field name="swelling" widget="radio" nolabel="1"
+                                    <field name="swelling" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="edema"/>
-                                    <field name="edema" widget="radio" nolabel="1"
+                                    <field name="edema" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="rom"/>
-                                    <field name="rom" widget="radio" nolabel="1"
+                                    <field name="rom" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="discoloration"/>
-                                    <field name="discoloration" widget="radio" nolabel="1"
+                                    <field name="discoloration" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="crepitus"/>
-                                    <field name="crepitus" widget="radio" nolabel="1"
+                                    <field name="crepitus" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="slr"/>
-                                    <field name="slr" widget="radio" nolabel="1"
+                                    <field name="slr" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="burning"/>
-                                    <field name="burning" widget="radio" nolabel="1"
+                                    <field name="burning" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="rashes"/>
-                                    <field name="rashes" widget="radio" nolabel="1"
+                                    <field name="rashes" widget="radio" nolabel="1" required="organ_id"
                                            options="{'horizontal': true}"/>
                                 </group>
                                 <group col="2"
                                        invisible="organ_category not in ['knee', 'tibia', 'ankle', 'thigh', 'toes', 'shoulder', 'upper arm', 'forearm', 'wrist', 'fingers', 'cervical spine', 'thoracic spine', 'lumbar spine']">
                                     <label for="pain_relief"/>
-                                    <field name="pain_relief" nolabel="1"/>
+                                    <field name="pain_relief" nolabel="1" required="organ_id"/>
                                 </group>
                             </sheet>
                         </form>
@@ -158,7 +158,7 @@
 
                                     <field name="key" class="text-wrap" width="1" readonly="1" force_save="1"/>
 
-                                    <field name="value" string="Score (0-5)" widget="radio"
+                                    <field name="value" string="Score (0-5)" widget="radio" required="1"
                                            options="{'horizontal': true}"/>
 
                                 </tree>
