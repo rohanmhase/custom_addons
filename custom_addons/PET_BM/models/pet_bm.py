@@ -1258,8 +1258,38 @@ class PatientInherit(models.Model):
 
         return patients
 
+
+
     def action_open_consent(self):
         return super(PatientInherit, self).action_open_consent()
 
     def action_open_patient_xray(self):
         return super(PatientInherit, self).action_open_patient_xray()
+
+class PatientEnrollmentLineBMValidation(models.Model):
+    _inherit = 'patient.enrollment.line'
+
+    @api.constrains('service_product_id', 'service_config_id')
+
+    def _check_bm_followup_for_non_consultation(self):
+        BMFollowup = self.env['bm.followup.log'].sudo()
+        for rec in self:
+            patient = rec.enrollment_id.patient_id
+            if not patient or not rec.service_config_id:
+                continue
+            if rec.service_config_id.service_category == 'consultation':
+                continue
+            if BMFollowup.search_count([('patient_id', '=', patient.id)]) > 0:
+                continue
+
+            has_existing_non_consult = self.sudo().search_count([
+                ('id', '!=', rec.id),
+                ('enrollment_id.patient_id', '=', patient.id),
+                ('service_config_id.service_category', '!=', 'consultation'),
+            ]) > 0
+            if has_existing_non_consult:
+                continue
+
+            raise ValidationError(_(
+                "Please fill PLAN SECTION under BM Followup %s"
+            ) % patient.display_name)
