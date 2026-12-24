@@ -434,10 +434,8 @@ class ClinicTileConfigInherit(models.Model):
             for idx, box in enumerate(items):
                 v = val_map.get(box.id)
                 fmt = box.display_format
-                num = (v.value or 0.0) if v else None
-                if num is None:
-                    disp = "—"
-                elif fmt == "percent":
+                num = (v.value or 0.0) if v else 0.0
+                if fmt == "percent":
                     disp = f"{num:.2f}%" if num % 1 else f"{int(num)}%"
                 elif fmt == "currency":
                     frac = num - math.floor(num)
