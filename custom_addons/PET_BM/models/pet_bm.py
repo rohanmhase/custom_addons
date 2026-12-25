@@ -1270,7 +1270,6 @@ class PatientEnrollmentLineBMValidation(models.Model):
     _inherit = 'patient.enrollment.line'
 
     @api.constrains('service_product_id', 'service_config_id')
-
     def _check_bm_followup_for_non_consultation(self):
         BMFollowup = self.env['bm.followup.log'].sudo()
         for rec in self:
@@ -1279,11 +1278,18 @@ class PatientEnrollmentLineBMValidation(models.Model):
                 continue
             if rec.service_config_id.service_category == 'consultation':
                 continue
-            if BMFollowup.search_count([('patient_id', '=', patient.id)]) > 0:
+
+            has_filled_bm_plan = BMFollowup.search_count([
+                ('patient_id', '=', patient.id),
+                ('total_therapies_included', '>', 0),
+                ('total_lifetime_paid', '>', 0.0),
+                ('total_lifetime_therapies', '>', 0),
+            ]) > 0
+            if has_filled_bm_plan:
                 continue
 
             has_existing_non_consult = self.sudo().search_count([
-                ('id', '!=', rec.id),
+                ('enrollment_id', '!=', rec.enrollment_id.id),
                 ('enrollment_id.patient_id', '=', patient.id),
                 ('service_config_id.service_category', '!=', 'consultation'),
             ]) > 0
@@ -1291,5 +1297,5 @@ class PatientEnrollmentLineBMValidation(models.Model):
                 continue
 
             raise ValidationError(_(
-                "Please fill PLAN SECTION under BM Followup %s"
+                "Please fill PLAN SECTION under BM Followup for %s"
             ) % patient.display_name)
