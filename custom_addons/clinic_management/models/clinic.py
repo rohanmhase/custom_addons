@@ -725,3 +725,12 @@ class Clinic(models.Model):
                 'default_clinic_id': self.id,
             }
         }
+
+    @api.model
+    def _cron_refresh_clinic_achieved(self):
+        # Skip overnight when clinics are closed (00:00–08:59 IST)
+        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        if now_ist.hour < 9:
+            return True
+        self.sudo().search([])._refresh_stored_achieved()
+        return True

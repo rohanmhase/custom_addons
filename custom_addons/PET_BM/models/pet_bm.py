@@ -1292,7 +1292,9 @@ class PatientEnrollmentLineBMValidation(models.Model):
                 ('enrollment_id', '!=', rec.enrollment_id.id),
                 ('enrollment_id.patient_id', '=', patient.id),
                 ('service_config_id.service_category', '!=', 'consultation'),
+                ('enrollment_id.payment_state', '=', 'paid'),
             ]) > 0
+
             if has_existing_non_consult:
                 continue
 
