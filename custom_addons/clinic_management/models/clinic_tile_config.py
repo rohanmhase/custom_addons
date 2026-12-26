@@ -145,13 +145,12 @@ class ClinicTileConfigInherit(models.Model):
         string="Daily Achievable Target",
         compute="_compute_daily_target_metrics",
     )
-    today_achieved = fields.Float(
-        string="Today Achieved",
-        compute="_compute_today_achieved",
-    )
+
+    today_achieved = fields.Float(string="Today Achieved", default=0.0)
     gmb_store_code = fields.Char(string="GMB Store Code", help="Matches store_code in Metabase card 126 (e.g. RA-DADAR-01)")
     gmb_rating = fields.Float(string="GMB Rating", digits=(2, 1), default=0.0)
     gmb_review_count = fields.Integer(string="GMB Reviews", default=0)
+
     target_color_style = fields.Selection(
         [
             ("pastel", "Pastel"),
@@ -251,18 +250,18 @@ class ClinicTileConfigInherit(models.Model):
         finally:
             self.env.cr.execute("SELECT pg_advisory_unlock(719283742)")
 
-    @api.model
-    def web_search_read(self, domain, specification, offset=0, limit=None, order=None, count_limit=None):
-        self._maybe_trigger_metabase_refresh()
-        return super().web_search_read(
-            domain, specification, offset=offset, limit=limit, order=order, count_limit=count_limit
-        )
-
-    def _compute_today_achieved(self):
-        today = self._ist_date()
-        totals = self._get_achieved_for_range(today, today + timedelta(days=1))
-        for rec in self:
-            rec.today_achieved = totals.get(rec.id, 0.0)
+    # @api.model
+    # def web_search_read(self, domain, specification, offset=0, limit=None, order=None, count_limit=None):
+    #     self._maybe_trigger_metabase_refresh()
+    #     return super().web_search_read(
+    #         domain, specification, offset=offset, limit=limit, order=order, count_limit=count_limit
+    #     )
+    #
+    # def _compute_today_achieved(self):
+    #     today = self._ist_date()
+    #     totals = self._get_achieved_for_range(today, today + timedelta(days=1))
+    #     for rec in self:
+    #         rec.today_achieved = totals.get(rec.id, 0.0)
 
     @api.depends("name", "tile_display_name")
     def _compute_display_name_for_tile(self):
@@ -333,23 +332,23 @@ class ClinicTileConfigInherit(models.Model):
             rec.target_badge_style = f"font-size: 11px; font-weight: 700; color: {fg}; background: {bg}; border: 1px solid {brd}; border-radius: 4px; padding: 1px 6px;"
             rec.target_bar_style = f"width: {pct}%; background: {bar_bg}; border-radius: 999px;"
 
-    @api.depends(
-        "kpi_value_ids",
-        "kpi_value_ids.value",
-        "kpi_value_ids.box_id.name",
-        "kpi_value_ids.box_id.active",
-        "kpi_value_ids.box_id.sequence",
-        "kpi_value_ids.box_id.display_format",
-        "kpi_value_ids.box_id.enable_color_zones",
-        "kpi_value_ids.box_id.threshold_direction",
-        "kpi_value_ids.box_id.green_threshold",
-        "kpi_value_ids.box_id.yellow_threshold",
-        "kpi_value_ids.box_id.green_color",
-        "kpi_value_ids.box_id.yellow_color",
-        "kpi_value_ids.box_id.red_color",
-        "kpi_value_ids.box_id.color_scope",
-        "kpi_value_ids.box_id.color_style",
-    )
+    # @api.depends(
+    #     "kpi_value_ids",
+    #     "kpi_value_ids.value",
+    #     "kpi_value_ids.box_id.name",
+    #     "kpi_value_ids.box_id.active",
+    #     "kpi_value_ids.box_id.sequence",
+    #     "kpi_value_ids.box_id.display_format",
+    #     "kpi_value_ids.box_id.enable_color_zones",
+    #     "kpi_value_ids.box_id.threshold_direction",
+    #     "kpi_value_ids.box_id.green_threshold",
+    #     "kpi_value_ids.box_id.yellow_threshold",
+    #     "kpi_value_ids.box_id.green_color",
+    #     "kpi_value_ids.box_id.yellow_color",
+    #     "kpi_value_ids.box_id.red_color",
+    #     "kpi_value_ids.box_id.color_scope",
+    #     "kpi_value_ids.box_id.color_style",
+    # )
     @api.depends(
         "kpi_value_ids.value",
         "kpi_value_ids.box_id.active",
@@ -419,14 +418,16 @@ class ClinicTileConfigInherit(models.Model):
             )
 
     def _compute_dynamic_kpi_html(self):
-        for rec in self:
-            active_boxes = self.env["clinic.kpi.box"].sudo().search(
-                [("active", "=", True)], order="sequence, id"
-            )
-            if not active_boxes:
+        active_boxes = self.env["clinic.kpi.box"].sudo().search(
+            [("active", "=", True)], order="sequence, id"
+        )
+        if not active_boxes:
+            for rec in self:
                 rec.dynamic_kpi_html = False
-                continue
-
+            return
+        items = list(active_boxes)
+        cols = 1 if len(items) == 1 else 2
+        for rec in self:
             val_map = {v.box_id.id: v for v in rec.kpi_value_ids if v.box_id.active}
             items = list(active_boxes)
             cols = 1 if len(items) == 1 else 2
