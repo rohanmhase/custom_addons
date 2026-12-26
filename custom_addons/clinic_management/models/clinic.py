@@ -332,9 +332,9 @@ class Clinic(models.Model):
 
     def init(self):
         super().init()
-        clinics = self.sudo().search([])
-        if clinics:
-            clinics._refresh_stored_achieved()
+        # clinics = self.sudo().search([])
+        # if clinics:
+        #     clinics._refresh_stored_achieved()
 
     def _ist_date(self):
         return (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
@@ -437,83 +437,92 @@ class Clinic(models.Model):
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
         return self._get_achieved_for_range(month_start, next_month)
 
-    def _get_achieved_map_for_month(self, month_start):
-        next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
-        valid_clinics = self.filtered(lambda c: isinstance(c.id, int))
-        totals = {c.id: 0.0 for c in valid_clinics}
-        if not valid_clinics:
-            return totals
-
-        Move = self.env["account.move"].sudo()
-        has_move_clinic = "clinic_id" in Move._fields
-        has_partner_clinic = "clinic_id" in self.env["res.partner"]._fields
-        pos_inv_col = (
-            Move._fields["pos_order_ids"].inverse_name
-            if "pos_order_ids" in Move._fields
-            else None
-        )
-
-        coalesce_parts = []
-        joins = []
-        if has_move_clinic:
-            coalesce_parts.append("am.clinic_id")
-        if pos_inv_col:
-            joins.append(f"""
-                LEFT JOIN LATERAL (
-                    SELECT po.config_id
-                    FROM pos_order po
-                    WHERE po.{pos_inv_col} = am.id
-                    ORDER BY po.id ASC
-                    LIMIT 1
-                ) po_lat ON TRUE
-                LEFT JOIN pos_config pc ON pc.id = po_lat.config_id
-            """)
-            coalesce_parts.append("pc.clinic_id")
-        if has_partner_clinic:
-            joins.append("LEFT JOIN res_partner rp ON rp.id = am.partner_id")
-            coalesce_parts.append("rp.clinic_id")
-
-        if not coalesce_parts:
-            return totals
-
-        clinic_expr = f"COALESCE({', '.join(coalesce_parts)})"
-        query = f"""
-            SELECT
-                {clinic_expr} AS cid,
-                COALESCE(SUM(
-                    CASE
-                        WHEN am.move_type = 'out_refund'
-                            THEN -ABS(COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
-                        ELSE (COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
-                    END
-                ), 0) AS total_collected
-            FROM account_move am
-            {''.join(joins)}
-            WHERE am.state = 'posted'
-              AND am.move_type IN ('out_invoice', 'out_refund')
-              AND am.payment_state IN ('paid', 'in_payment', 'partial')
-              AND am.invoice_date >= %s
-              AND am.invoice_date < %s
-              AND {clinic_expr} = ANY(%s)
-            GROUP BY 1
-        """
-        self.env.cr.execute(query, (month_start, next_month, list(totals.keys())))
-        for cid, collected in self.env.cr.fetchall():
-            if cid in totals:
-                totals[cid] = round(float(collected or 0.0), 2)
-
-        return totals
+    # def _get_achieved_map_for_month(self, month_start):
+    #     next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    #     valid_clinics = self.filtered(lambda c: isinstance(c.id, int))
+    #     totals = {c.id: 0.0 for c in valid_clinics}
+    #     if not valid_clinics:
+    #         return totals
+        # Move = self.env["account.move"].sudo()
+        # has_move_clinic = "clinic_id" in Move._fields
+        # has_partner_clinic = "clinic_id" in self.env["res.partner"]._fields
+        # pos_inv_col = (
+        #     Move._fields["pos_order_ids"].inverse_name
+        #     if "pos_order_ids" in Move._fields
+        #     else None
+        # )
+        #
+        # coalesce_parts = []
+        # joins = []
+        # if has_move_clinic:
+        #     coalesce_parts.append("am.clinic_id")
+        # if pos_inv_col:
+        #     joins.append(f"""
+        #         LEFT JOIN LATERAL (
+        #             SELECT po.config_id
+        #             FROM pos_order po
+        #             WHERE po.{pos_inv_col} = am.id
+        #             ORDER BY po.id ASC
+        #             LIMIT 1
+        #         ) po_lat ON TRUE
+        #         LEFT JOIN pos_config pc ON pc.id = po_lat.config_id
+        #     """)
+        #     coalesce_parts.append("pc.clinic_id")
+        # if has_partner_clinic:
+        #     joins.append("LEFT JOIN res_partner rp ON rp.id = am.partner_id")
+        #     coalesce_parts.append("rp.clinic_id")
+        #
+        # if not coalesce_parts:
+        #     return totals
+        #
+        # clinic_expr = f"COALESCE({', '.join(coalesce_parts)})"
+        # query = f"""
+        #     SELECT
+        #         {clinic_expr} AS cid,
+        #         COALESCE(SUM(
+        #             CASE
+        #                 WHEN am.move_type = 'out_refund'
+        #                     THEN -ABS(COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
+        #                 ELSE (COALESCE(am.amount_total, 0) - COALESCE(am.amount_residual, 0))
+        #             END
+        #         ), 0) AS total_collected
+        #     FROM account_move am
+        #     {''.join(joins)}
+        #     WHERE am.state = 'posted'
+        #       AND am.move_type IN ('out_invoice', 'out_refund')
+        #       AND am.payment_state IN ('paid', 'in_payment', 'partial')
+        #       AND am.invoice_date >= %s
+        #       AND am.invoice_date < %s
+        #       AND {clinic_expr} = ANY(%s)
+        #     GROUP BY 1
+        # """
+        # self.env.cr.execute(query, (month_start, next_month, list(totals.keys())))
+        # for cid, collected in self.env.cr.fetchall():
+        #     if cid in totals:
+        #         totals[cid] = round(float(collected or 0.0), 2)
+        #
+        # return totals
 
     def _refresh_stored_achieved(self):
         valid = self.sudo().filtered(lambda c: isinstance(c.id, int))
         if not valid:
             return
         totals_by_clinic = valid._get_achieved_for_own_range()
+        today = valid[0]._ist_date()
+        today_totals = valid._get_achieved_for_range(today, today + timedelta(days=1))
         for rec in valid:
             achieved = totals_by_clinic.get(rec.id, 0.0)
+            today_val = today_totals.get(rec.id, 0.0)
             pct = min(100, round((achieved / rec.monthly_target) * 100)) if rec.monthly_target > 0 else 0
-            if rec.monthly_achieved != achieved or rec.target_pct != pct:
-                super(Clinic, rec).write({"monthly_achieved": achieved, "target_pct": pct})
+            vals = {}
+            if rec.monthly_achieved != achieved:
+                vals["monthly_achieved"] = achieved
+            if rec.target_pct != pct:
+                vals["target_pct"] = pct
+            if "today_achieved" in rec._fields and rec.today_achieved != today_val:
+                vals["today_achieved"] = today_val
+            if vals:
+                super(Clinic, rec).write(vals)
 
     def _get_clinic_target_range(self):
         self.ensure_one()
@@ -673,6 +682,9 @@ class Clinic(models.Model):
 
         connector.sudo().write({"last_sync": fields.Datetime.now()})
         all_clinics._upsert_month_snapshot(current_month_start)
+        all_clinics._refresh_stored_achieved()
+
+
         if connector.gmb_card_id and connector.auth_mode == "api_key":
             connector._sync_gmb_ratings()
         # Also reconcile any active dynamic KPI boxes
