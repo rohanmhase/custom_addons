@@ -28,24 +28,30 @@
     display: none;
     position: absolute;
     left: 0;
-    bottom: calc(100% + 6px);
-    width: 210px;
-    padding: 7px 9px;
-    border-radius: 6px;
-    background: #0f172a;
-    color: #f8fafc;
+    top: calc(100% + 6px);
+    bottom: auto;
+    box-sizing: border-box;
+    min-width: 210px;
+    max-width: 250px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
     font-size: 11px;
     font-weight: 400;
     line-height: 1.35;
     text-align: left;
     white-space: normal;
-    z-index: 1050;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    overflow-wrap: break-word;
+    word-break: normal;
+    z-index: 9999;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
     pointer-events: none;
 }
 .ra-kpi-tip strong {
     display: block;
-    color: #fde68a;
+    color: #0f172a;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 10.5px;
     margin-bottom: 2px;
@@ -53,6 +59,11 @@
 .ra-kpi-info:hover .ra-kpi-tip,
 .ra-kpi-info:focus .ra-kpi-tip {
     display: block !important;
+}
+.ra-kpi-info .ra-kpi-tip.ra-kpi-tip-right {
+    left: auto;
+    right: -12px;
+    transform: none;
 }
 
 /* Modern KPI Formula Tooltip */
