@@ -104,6 +104,53 @@ def _pick_zone_palette(zone, style):
     }
     return _build_zone_style(defaults.get(zone, "#94a3b8"), style)
 
+def _format_kpi_zone_tooltip(box):
+    """Return a compact 3-row HTML legend for Green / Yellow / Red zones."""
+    if not box.enable_color_zones:
+        return ""
+
+    def _fmt(v):
+        return f"{v:,.2f}".rstrip("0").rstrip(".")
+
+    g_val = box.green_threshold or 0.0
+    y_val = box.yellow_threshold or 0.0
+
+    if box.threshold_direction == "higher_better":
+        rows = [
+            ("Green", f"≥ {_fmt(g_val)}", box.green_color, (34, 197, 94)),
+            ("Yellow", f"{_fmt(y_val)} – {_fmt(g_val)}", box.yellow_color, (234, 179, 8)),
+            ("Red", f"< {_fmt(y_val)}", box.red_color, (239, 68, 68)),
+        ]
+    else:
+        rows = [
+            ("Green", f"≤ {_fmt(g_val)}", box.green_color, (34, 197, 94)),
+            ("Yellow", f"{_fmt(g_val)} – {_fmt(y_val)}", box.yellow_color, (234, 179, 8)),
+            ("Red", f"> {_fmt(y_val)}", box.red_color, (239, 68, 68)),
+        ]
+
+    row_html = []
+    for label, cond, hex_c, fb in rows:
+        r, g, b = _hex_to_rgb(hex_c, fb)
+        row_html.append(
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">'
+            '<span style="display:inline-flex;align-items:center;gap:6px;color:#475569;font-weight:500;">'
+            f'<span style="width:6px;height:6px;border-radius:999px;background:rgb({r},{g},{b});flex-shrink:0;"></span>'
+            f'{escape(label)}'
+            '</span>'
+            f'<span style="color:#0f172a;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;">{escape(cond)}</span>'
+            '</div>'
+        )
+
+    return (
+        '<div style="display:flex;flex-direction:column;gap:4px;'
+        'margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;'
+        'font-size:11px;line-height:1.3;">'
+        + "".join(row_html)
+        + '</div>'
+    )
+
+
+
 
 class ClinicTileConfigInherit(models.Model):
     _inherit = "clinic.clinic"
@@ -426,11 +473,17 @@ class ClinicTileConfigInherit(models.Model):
                 rec.dynamic_kpi_html = False
             return
         items = list(active_boxes)
+        # Outside `for rec in self:` — 0 extra SQL queries
+        zone_tooltip_by_box = {
+            box.id: _format_kpi_zone_tooltip(box)
+            for box in items
+        }
+
         cols = 1 if len(items) == 1 else 2
         for rec in self:
             val_map = {v.box_id.id: v for v in rec.kpi_value_ids if v.box_id.active}
-            items = list(active_boxes)
-            cols = 1 if len(items) == 1 else 2
+            # items = list(active_boxes)
+            # cols = 1 if len(items) == 1 else 2
             cells = []
             for idx, box in enumerate(items):
                 v = val_map.get(box.id)
@@ -509,17 +562,27 @@ class ClinicTileConfigInherit(models.Model):
 
                 formula_txt = (box.formula or "").strip()
                 desc_txt = (box.description or "").strip()
+                zone_tip = zone_tooltip_by_box.get(box.id, "")
                 info_html = ""
-                if formula_txt or desc_txt:
+                if formula_txt or desc_txt or zone_tip:
                     tip_parts = []
                     if formula_txt:
-                        tip_parts.append(f'<span style="display:block;font-size:9.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748b;margin-bottom:2px;">Formula</span>{_format_formula_html(formula_txt)}')
+                        tip_parts.append(
+                            f'<span style="display:block;font-size:9.5px;font-weight:700;'
+                            f'letter-spacing:0.06em;text-transform:uppercase;color:#64748b;'
+                            f'margin-bottom:2px;">Formula</span>{_format_formula_html(formula_txt)}'
+                        )
                     if desc_txt:
                         tip_parts.append(f'<span>{escape(desc_txt)}</span>')
+                    if zone_tip:
+                        tip_parts.append(zone_tip)
+
                     info_html = (
                         '<span class="ra-kpi-info" tabindex="0" '
+                        '<span class="ra-kpi-info" tabindex="0" '
                         'onclick="event.stopPropagation(); this.focus();">!'
-                        f'<span class="ra-kpi-tip{'' if (cols == 1 or idx % cols == 0) else ' ra-kpi-tip-right'}" style="display:none;">{"".join(tip_parts)}</span>'
+                        f'<span class="ra-kpi-tip{"" if (cols == 1 or idx % cols == 0) else " ra-kpi-tip-right"}" '
+                        f'style="display:none;">{"".join(tip_parts)}</span>'
                         '</span>'
                     )
 
