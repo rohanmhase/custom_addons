@@ -79,6 +79,8 @@ export class ClinicLeaderboardBanner extends Component {
         this.state = useState({
             show: false,
             departmentName: "",
+            periodStart: "",
+            periodEnd: "",
             myMetrics: [],
             topPerformers: [],
         });
@@ -201,6 +203,8 @@ export class ClinicLeaderboardBanner extends Component {
         }
 
         this.state.departmentName = data.departmentName || "";
+        this.state.periodStart = data.periodStart || "";
+        this.state.periodEnd = data.periodEnd || "";
         this.state.myMetrics = myMetrics;
         this.state.topPerformers = topPerformers;
         this.state.show = myMetrics.length > 0 || topPerformers.length > 0;

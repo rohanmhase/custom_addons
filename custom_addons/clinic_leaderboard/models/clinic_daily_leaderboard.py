@@ -2,7 +2,7 @@
 
 import logging
 from math import isfinite
-from datetime import date
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -191,9 +191,15 @@ class ClinicLeaderboardMetricsUser(models.Model):
         employee of either department. CS data is read with sudo because this
         one-file change cannot add a new ir.model.access.csv entry.
         """
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        today_ist = datetime.now(ist_tz).date()
+        period_start = (today_ist - timedelta(days=7)).strftime('%d %b %Y')
+        period_end = (today_ist - timedelta(days=1)).strftime('%d %b %Y')
+
         empty = {
             'departmentName': '', 'metricsUser': None,
             'extUser': None, 'topMetrics': [], 'topExt': [],
+            'periodStart': period_start, 'periodEnd': period_end,
         }
         user = self.env.user
         if (not user.has_group('base.group_user') or
@@ -300,6 +306,7 @@ class ClinicLeaderboardMetricsUser(models.Model):
             [], ['doctor_name', 'score', 'category'], order='id', limit=20,
         )
         return {
+            **empty,
             'departmentName': department_name,
             'metricsUser': metrics[0] if metrics else None,
             'extUser': extensions[0] if extensions else None,
