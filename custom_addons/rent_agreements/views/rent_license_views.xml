@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ===================== LIST ===================== -->
+    <record id="view_rent_license_list" model="ir.ui.view">
+        <field name="name">rent.license.list</field>
+        <field name="model">rent.license</field>
+        <field name="arch" type="xml">
+            <tree string="Licences"
+                  decoration-danger="state == 'expired'"
+                  decoration-warning="state == 'active' and expiry_days_left &gt;= 0 and expiry_days_left &lt;= 30">
+                <field name="ref" optional="show"/>
+                <field name="name"/>
+                <field name="license_number" optional="show"/>
+                <field name="location_id"/>
+                <field name="date_start" optional="show"/>
+                <field name="date_end"/>
+                <field name="expiry_days_left" optional="show"/>
+                <field name="amount_total" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'active'"
+                       decoration-info="state == 'draft'"
+                       decoration-danger="state == 'expired'"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- ===================== FORM ===================== -->
+    <record id="view_rent_license_form" model="ir.ui.view">
+        <field name="name">rent.license.form</field>
+        <field name="model">rent.license</field>
+        <field name="arch" type="xml">
+            <form string="Licence">
+                <header>
+        <field name="show_chatter" invisible="1"/>
+        <button name="action_toggle_chatter" type="object" class="btn-secondary"
+                string="Show Activity Log" invisible="show_chatter"/>
+        <button name="action_toggle_chatter" type="object" class="btn-secondary"
+                string="Hide Activity Log" invisible="not show_chatter"/>
+                    <button name="action_activate" string="Activate" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_reset_to_draft" string="Reset to Draft" type="object"
+                            invisible="state != 'expired'"/>
+                    <button name="action_open_renew_wizard" string="Renew" type="object" class="btn-secondary"
+                            invisible="state != 'active'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,active,expired"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_attachments" type="object"
+                                class="oe_stat_button" icon="fa-cloud-upload">
+                            <field name="s3_attachment_count" widget="statinfo"
+                                   string="Documents"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Expired" bg_color="text-bg-danger" invisible="state != 'expired'"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="e.g. FSSAI Licence"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="ref" readonly="1"/>
+                            <field name="license_number"/>
+                            <field name="issuing_authority"/>
+                            <field name="location_id" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="date_start" readonly="state == 'expired'"/>
+                            <field name="date_end" readonly="state == 'expired'"/>
+                            <field name="expiry_days_left" invisible="state != 'active'"/>
+                            <field name="amount_total"/>
+                            <field name="last_payment_date"/>
+                            <field name="currency_id" groups="base.group_multi_currency"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Payments" name="payments">
+                            <field name="payment_ids" readonly="state == 'expired'">
+                                <tree editable="bottom">
+                                    <field name="date"/>
+                                    <field name="amount" sum="Total Paid"/>
+                                    <field name="utr"/>
+                                    <field name="payment_mode"/>
+                                    <field name="note"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </tree>
+                            </field>
+                            <div class="text-muted mt-2">
+                                Each payment entry (fee, renewal, late fee...) with its amount, UTR and proof.
+                            </div>
+                        </page>
+                        <page string="Expiry Reminder" name="reminder">
+                            <group>
+                                <group string="Reminder Settings">
+                                    <field name="reminder_thresholds" placeholder="e.g. 30,15,7,1"/>
+                                    <field name="recipient_mode"/>
+                                    <field name="recipient_ids" widget="many2many_tags"
+                                           invisible="recipient_mode == 'global'"/>
+                                </group>
+                                <group string="Log">
+                                    <field name="last_reminder_at"/>
+                                    <field name="reminded_thresholds"/>
+                                </group>
+                            </group>
+                            <div class="text-muted">
+                                A reminder mail is sent for each threshold (days before the end date). Changing the end
+                                date resets the log. Defaults come from Configuration &gt; Reminder Configuration.
+                            </div>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="note" placeholder="Notes..."/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="o_form_sheet bg-transparent shadow-none p-0 mw-100" invisible="not show_chatter">
+                    <div class="oe_chatter" name="message_container">
+                        <field name="message_follower_ids"/>
+                        <field name="activity_ids"/>
+                        <field name="message_ids"/>
+                    </div>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- ===================== SEARCH ===================== -->
+    <record id="view_rent_license_search" model="ir.ui.view">
+        <field name="name">rent.license.search</field>
+        <field name="model">rent.license</field>
+        <field name="arch" type="xml">
+            <search string="Licences">
+                <field name="name"/>
+                <field name="license_number"/>
+                <field name="location_id"/>
+                <field name="issuing_authority"/>
+                <filter string="Active" name="active" domain="[('state', '=', 'active')]"/>
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="Expired" name="expired" domain="[('state', '=', 'expired')]"/>
+                <separator/>
+                <filter string="Expiring in 30 days" name="expire30"
+                        domain="[('state', '=', 'active'), ('date_end', '&gt;=', context_today().strftime('%Y-%m-%d')), ('date_end', '&lt;=', (context_today() + relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <filter string="Expiring in 90 days" name="expire90"
+                        domain="[('state', '=', 'active'), ('date_end', '&gt;=', context_today().strftime('%Y-%m-%d')), ('date_end', '&lt;=', (context_today() + relativedelta(days=90)).strftime('%Y-%m-%d'))]"/>
+                <group>
+                    <filter string="Location" name="group_location" context="{'group_by': 'location_id'}"/>
+                    <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="End Date" name="group_end" context="{'group_by': 'date_end'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ===================== ACTIONS ===================== -->
+    <record id="action_rent_license" model="ir.actions.act_window">
+        <field name="name">Licences</field>
+        <field name="res_model">rent.license</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_rent_license_search"/>
+    </record>
+
+    <record id="action_license_expiry_report" model="ir.actions.act_window">
+        <field name="name">Upcoming Licence Expiries</field>
+        <field name="res_model">rent.license</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_rent_license_search"/>
+        <field name="context">{'search_default_expire90': 1}</field>
+    </record>
+</odoo>

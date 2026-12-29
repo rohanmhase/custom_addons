@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Root app menu -->
+    <menuitem id="menu_root"
+              name="Rent &amp; Agreements"
+              sequence="35"
+              web_icon="rent_agreements,static/description/icon.png"
+              groups="rent_agreements.group_rent_agreements_user"/>
+
+    <!-- Rent -->
+    <menuitem id="menu_rent_root" name="Rent" parent="menu_root" sequence="10"/>
+    <menuitem id="menu_rent_agreements" name="Agreements" parent="menu_rent_root" sequence="10"
+              action="action_rent_agreement"/>
+    <menuitem id="menu_rent_payments" name="Payment Report" parent="menu_rent_root" sequence="20"
+              action="action_rent_payment"/>
+    <menuitem id="menu_payment_sheet" name="Monthly Payment Sheet" parent="menu_rent_root" sequence="25"
+              action="action_rent_payment_sheet"/>
+    <menuitem id="menu_payment_import" name="Import Payment Sheet" parent="menu_rent_root" sequence="27"
+              action="action_rent_payment_import"/>
+
+    <!-- Licences -->
+    <menuitem id="menu_licenses" name="Licences" parent="menu_root" sequence="20"
+              action="action_rent_license"/>
+
+    <!-- Reporting -->
+    <menuitem id="menu_reporting_root" name="Reporting" parent="menu_root" sequence="30"/>
+    <menuitem id="menu_report_rent_expiry" name="Upcoming Rent Expiries" parent="menu_reporting_root"
+              sequence="10" action="action_rent_expiry_report"/>
+    <menuitem id="menu_report_license_expiry" name="Upcoming Licence Expiries" parent="menu_reporting_root"
+              sequence="20" action="action_license_expiry_report"/>
+
+    <!-- Configuration (no Settings: the app fetches everything from here) -->
+        <menuitem id="menu_config_root" name="Configuration" parent="menu_root" sequence="100"
+              groups="rent_agreements.group_rent_agreements_moderator"/>
+    <menuitem id="menu_locations" name="Locations" parent="menu_config_root" sequence="10"
+              action="action_rent_location"/>
+    <menuitem id="menu_owners" name="Owners" parent="menu_config_root" sequence="15"
+              action="action_rent_owner"/>
+    <menuitem id="menu_rent_config" name="Reminder Configuration" parent="menu_config_root" sequence="20"
+              action="action_rent_config"/>
+</odoo>

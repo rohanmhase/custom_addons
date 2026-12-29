@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Configuration record for Rent & Agreements. There is no settings
+        screen: the app fetches its global values only from this record.
+    -->
+    <record id="view_rent_config_form" model="ir.ui.view">
+        <field name="name">rent.config.form</field>
+        <field name="model">rent.config</field>
+        <field name="arch" type="xml">
+            <form string="Reminder Configuration">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group string="Expiry Reminder Defaults">
+                        <field name="default_reminder_thresholds" placeholder="30,15,7,1"/>
+                        <field name="default_recipient_mode"/>
+                        <field name="default_recipient_ids" widget="many2many_tags"
+                               invisible="default_recipient_mode == 'specific'"/>
+                    </group>
+                    <div class="text-muted">
+                        This record is the single source of reminder defaults for Rent &amp; Agreements —
+                        new rent agreements and licences pick their defaults from here, and the
+                        'Global list' recipients are read from here. There is no separate settings screen.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rent_config" model="ir.actions.act_window">
+        <field name="name">Reminder Configuration</field>
+        <field name="res_model">rent.config</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+        <field name="res_id" eval="ref('rent_config_singleton')"/>
+    </record>
+</odoo>

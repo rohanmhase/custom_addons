@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_rent_owner_tree" model="ir.ui.view">
+        <field name="name">rent.owner.tree</field>
+        <field name="model">rent.owner</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="pan"/>
+                <field name="gst_number"/>
+                <field name="gst_effective_from"/>
+                <field name="state_id"/>
+                <field name="account_holder"/>
+                <field name="account_no"/>
+                <field name="ifsc_code"/>
+                <field name="bank_name"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_rent_owner_form" model="ir.ui.view">
+        <field name="name">rent.owner.form</field>
+        <field name="model">rent.owner</field>
+        <field name="arch" type="xml">
+            <form string="Owner">
+                <header>
+        <field name="show_chatter" invisible="1"/>
+        <button name="action_toggle_chatter" type="object" class="btn-secondary"
+                string="Show Activity Log" invisible="show_chatter"/>
+        <button name="action_toggle_chatter" type="object" class="btn-secondary"
+                string="Hide Activity Log" invisible="not show_chatter"/>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-success" invisible="approval_state != 'draft'"/>
+                    <button name="action_reject" string="Reject" type="object"
+                            class="btn-danger" invisible="approval_state != 'draft'"
+                            confirm="Reject? Staged changes will be discarded. A record that was never approved is deleted."/>
+                    <field name="approval_state" widget="statusbar"
+                           statusbar_visible="draft,approved,rejected"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_attachments" type="object"
+                                class="oe_stat_button" icon="fa-cloud-upload">
+                            <field name="s3_attachment_count" widget="statinfo"
+                                   string="Documents"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Approved" bg_color="text-bg-success"
+                            invisible="approval_state != 'approved'"/>
+                    <widget name="web_ribbon" title="Pending Approval" bg_color="text-bg-warning"
+                            invisible="approval_state != 'draft'"/>
+                    <widget name="web_ribbon" title="Rejected" bg_color="text-bg-danger"
+                            invisible="approval_state != 'rejected'"/>
+                    <field name="pending_changes" invisible="1"/>
+                    <div class="alert alert-info" role="alert" invisible="not pending_changes">
+                        <field name="pending_changes_summary"/>
+                        <div class="text-muted">Not applied yet — old details stay in use until approved.</div>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="pan"/>
+                            <field name="state_id"/>
+                        </group>
+                        <group>
+                            <field name="gst_number"/>
+                            <field name="gst_effective_from"/>
+                        </group>
+                    </group>
+                    <group string="Banking Details">
+                        <group>
+                            <field name="account_holder"/>
+                            <field name="account_no"/>
+                        </group>
+                        <group>
+                            <field name="ifsc_code"/>
+                            <field name="bank_name"/>
+                        </group>
+                    </group>
+                </sheet>
+                <div class="o_form_sheet bg-transparent shadow-none p-0 mw-100" invisible="not show_chatter">
+                    <div class="oe_chatter" name="message_container">
+                        <field name="message_follower_ids"/>
+                        <field name="activity_ids"/>
+                        <field name="message_ids"/>
+                    </div>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_rent_owner_search" model="ir.ui.view">
+        <field name="name">rent.owner.search</field>
+        <field name="model">rent.owner</field>
+        <field name="arch" type="xml">
+            <search string="Owners">
+                <field name="name"/>
+                <field name="pan"/>
+                <field name="gst_number"/>
+                <field name="state_id"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_rent_owner" model="ir.actions.act_window">
+        <field name="name">Owners</field>
+        <field name="res_model">rent.owner</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+</odoo>
