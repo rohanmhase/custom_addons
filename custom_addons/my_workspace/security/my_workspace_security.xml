@@ -25,4 +25,49 @@
     <record id="menu_my_workspace_setup" model="ir.ui.menu">
         <field name="groups_id" eval="[(6, 0, [ref('base.group_system')])]"/>
     </record>
+
+    <!-- Strict department scoping on To-Do tiles -->
+    <record id="rule_ws_tile_dept" model="ir.rule">
+        <field name="name">Workspace Tile: Strict Dept Scope</field>
+        <field name="model_id" ref="model_workspace_tile"/>
+        <field name="groups" eval="[(4, ref('my_workspace.group_my_workplace_user'))]"/>
+        <field name="domain_force">[('department_ids', 'in', user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id)]).mapped('department_id').ids)]</field>
+    </record>
+
+    <record id="rule_ws_tile_admin" model="ir.rule">
+        <field name="name">Workspace Tile: Admin All</field>
+        <field name="model_id" ref="model_workspace_tile"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
+    <!-- Strict department scoping on Task Assignments (own tasks + own dept tiles) -->
+    <record id="rule_ws_task_assignment_dept" model="ir.rule">
+        <field name="name">Workspace Task Assignment: Strict Dept Scope</field>
+        <field name="model_id" ref="model_workspace_task_assignment"/>
+        <field name="groups" eval="[(4, ref('my_workspace.group_my_workplace_user'))]"/>
+        <field name="domain_force">['|', ('tile_id.department_ids', 'in', user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id)]).mapped('department_id').ids), ('owner_id', '=', user.id)]</field>
+    </record>
+
+    <record id="rule_ws_task_assignment_admin" model="ir.rule">
+        <field name="name">Workspace Task Assignment: Admin All</field>
+        <field name="model_id" ref="model_workspace_task_assignment"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
+    <!-- Transfer Requests: only sender, receiver, current approver, decider, or creator -->
+    <record id="rule_ws_transfer_request_user" model="ir.rule">
+        <field name="name">Workspace Transfer Request: Own / Approver Only</field>
+        <field name="model_id" ref="model_workspace_transfer_request"/>
+        <field name="groups" eval="[(4, ref('my_workspace.group_my_workplace_user'))]"/>
+        <field name="domain_force">['|', '|', '|', '|', ('from_user_id', '=', user.id), ('to_user_id', '=', user.id), ('approver_id', '=', user.id), ('decided_by', '=', user.id), ('create_uid', '=', user.id)]</field>
+    </record>
+
+    <record id="rule_ws_transfer_request_admin" model="ir.rule">
+        <field name="name">Workspace Transfer Request: Admin All</field>
+        <field name="model_id" ref="model_workspace_transfer_request"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
 </odoo>

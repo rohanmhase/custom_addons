@@ -1403,3 +1403,75 @@ class WorkspaceTaskAssignment(models.Model):
     transfer_note = fields.Char()
     activity_id = fields.Many2one("mail.activity", ondelete="set null")
     active = fields.Boolean(default=True)
+
+# === PHASE 26: AUTO-COMPLETE & TRACKING ===
+
+
+class WorkspaceTaskAssignmentTracking(models.Model):
+    _inherit = "workspace.task.assignment"
+
+    completed_at = fields.Datetime(string="Completed At", readonly=True, index=True)
+    completion_source = fields.Selection(
+        [("auto", "Auto (Condition Met)"), ("manual", "Manual")],
+        string="Completion Source",
+        readonly=True,
+    )
+    completed_by = fields.Many2one("res.users", string="Completed By", readonly=True)
+    turnaround_hours = fields.Float(
+        string="Turnaround (hrs)",
+        compute="_compute_turnaround_hours",
+        store=True,
+    )
+
+    @api.depends("create_date", "completed_at")
+    def _compute_turnaround_hours(self):
+        for rec in self:
+            if rec.create_date and rec.completed_at:
+                rec.turnaround_hours = round((rec.completed_at - rec.create_date).total_seconds() / 3600.0, 2)
+            else:
+                rec.turnaround_hours = 0.0
+
+    @api.model
+    def cron_auto_complete_tasks(self):
+        """Auto-mark open assignments done when their linked record matches tile.auto_done_domain."""
+        now = fields.Datetime.now()
+        # Support whichever state/status field name exists on workspace.task.assignment
+        state_field = "state" if "state" in self._fields else ("status" if "status" in self._fields else None)
+        res_id_field = "res_id" if "res_id" in self._fields else ("record_id" if "record_id" in self._fields else None)
+        if not state_field or not res_id_field:
+            return 0
+
+        open_tasks = self.sudo().search([(state_field, "in", ("open", "pending", "in_progress", "assigned"))])
+        done_count = 0
+        for task in open_tasks:
+            tile = task.tile_id
+            if not tile or not getattr(tile, "auto_done_domain", False):
+                continue
+            model_name = (
+                getattr(tile, "model_name", False)
+                or getattr(tile, "res_model", False)
+                or getattr(tile, "source_model", False)
+                or (getattr(task, "res_model", False))
+            )
+            rid = getattr(task, res_id_field, False)
+            if not model_name or not rid or model_name not in self.env:
+                continue
+            try:
+                domain = _ws_safe_eval(tile.auto_done_domain) or []
+            except Exception:
+                continue
+            if not isinstance(domain, list):
+                continue
+
+            matched = self.env[model_name].sudo().search_count([("id", "=", int(rid))] + domain)
+            if matched:
+                vals = {
+                    state_field: "done",
+                    "completed_at": now,
+                    "completion_source": "auto",
+                }
+                task.write(vals)
+                if "activity_id" in task._fields and task.activity_id:
+                    task.activity_id.sudo().action_feedback(feedback="Auto-completed: condition met.")
+                done_count += 1
+        return done_count
