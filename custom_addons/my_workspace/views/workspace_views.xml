@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_my_workspace_dashboard" model="ir.actions.client">
+        <field name="name">My Workspace</field>
+        <field name="tag">my_workspace.dashboard_action</field>
+    </record>
+
+    <!-- 1. TEAM & REPORTING (Hierarchy) -->
+    <record id="view_workspace_org_node_tree" model="ir.ui.view">
+        <field name="name">workspace.org.node.tree</field>
+        <field name="model">workspace.org.node</field>
+        <field name="arch" type="xml">
+            <tree editable="bottom">
+                <field name="user_id" string="Person"/>
+                <field name="name" string="Job Title"/>
+                <field name="department_id" string="Department"/>
+                <field name="role_level" string="Level"/>
+                <field name="parent_id" string="Reports To"/>
+                <field name="clinic_code" string="Clinic"/>
+            </tree>
+        </field>
+    </record>
+    <record id="action_workspace_org_nodes" model="ir.actions.act_window">
+        <field name="name">Team &amp; Reporting</field>
+        <field name="res_model">workspace.org.node</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- 2. DEPARTMENTS -->
+    <record id="view_workspace_department_tree" model="ir.ui.view">
+        <field name="name">workspace.department.tree</field>
+        <field name="model">workspace.department</field>
+        <field name="arch" type="xml">
+            <tree editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name" string="Department Name"/>
+                <field name="code" string="Short Code"/>
+                <field name="todo_models" string="My To-Do Filter (Admin)" groups="base.group_system"
+                       placeholder="e.g. clinic.patient,pet.record,bm.followup.log"/>
+                <field name="active" string="Active"/>
+            </tree>
+        </field>
+    </record>
+    <record id="action_workspace_departments" model="ir.actions.act_window">
+        <field name="name">Departments</field>
+        <field name="res_model">workspace.department</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- 3. TOP MENU TABS -->
+    <record id="view_workspace_tab_tree" model="ir.ui.view">
+        <field name="name">workspace.tab.tree</field>
+        <field name="model">workspace.tab</field>
+        <field name="arch" type="xml">
+            <tree editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="department_id" string="Department"/>
+                <field name="name" string="Tab Label"/>
+                <field name="tab_type" string="What It Shows"/>
+                <field name="code" string="Code" groups="base.group_system"/>
+                <field name="target_ref" string="Link Target" groups="base.group_system"/>
+                <field name="active" string="Active"/>
+            </tree>
+        </field>
+    </record>
+    <record id="action_workspace_tabs" model="ir.actions.act_window">
+        <field name="name">Top Menu Tabs</field>
+        <field name="res_model">workspace.tab</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- 4. TO-DO CARDS (Plain-English Basic + Admin-Only Technical Tab) -->
+    <record id="view_workspace_tile_tree" model="ir.ui.view">
+        <field name="name">workspace.tile.tree</field>
+        <field name="model">workspace.tile</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="sequence" widget="handle"/>
+                <field name="name" string="Card Name"/>
+                <field name="department_ids" widget="many2many_tags" string="Shown To"/>
+                <field name="accent_color" string="Color"/>
+                <field name="is_recurring" string="Repeats?"/>
+                <field name="repeat_every_days" string="Every (Days)"/>
+                <field name="active" string="Active"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_workspace_tile_form" model="ir.ui.view">
+        <field name="name">workspace.tile.form</field>
+        <field name="model">workspace.tile</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_dry_run_sync" type="object"
+                            string="Preview Auto-Assign (Dry Run)"
+                            class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" string="Card Name"/>
+                        <h1><field name="name" placeholder="e.g. Extensions due"/></h1>
+                    </div>
+                    <group>
+                        <group string="Display">
+                            <field name="department_ids" widget="many2many_tags" string="Show For Departments"/>
+                            <field name="accent_color" string="Number Color"/>
+                            <field name="subtitle" string="Short Note Under Number" placeholder="e.g. Due today or overdue"/>
+                            <field name="table_subtitle" string="Hint on Table Right" placeholder="e.g. 3 or fewer sessions left"/>
+                            <field name="active" string="Active"/>
+                        </group>
+                        <group string="Completion &amp; Reminder">
+                            <field name="auto_done_label" string="When Does It Turn Done?"
+                                   placeholder="e.g. Payment or extension plan entered"/>
+                            <field name="is_recurring" string="Repeat Reminder Automatically"/>
+                            <field name="repeat_every_days" string="Repeat Every (Days)" invisible="not is_recurring"/>
+                            <field name="force_modal" string="Open In Pop-Up Window"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Table Columns">
+                            <field name="column_ids">
+                                <tree editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="label" string="Column Header"/>
+                                    <field name="field_name" string="Field / Column Name"/>
+                                    <field name="display_type" string="Format"/>
+                                    <field name="department_ids" widget="many2many_tags" string="Only For Dept"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Escalation Rules">
+                            <field name="sla_rule_ids">
+                                <tree editable="bottom">
+                                    <field name="name" string="Rule Name"/>
+                                    <field name="department_id" string="Department"/>
+                                    <field name="clinic_code" string="Clinic (Optional)"/>
+                                    <field name="overdue_after_hours" string="After (Hours)"/>
+                                    <field name="escalate_to_level" string="Escalate To"/>
+                                    <field name="active" string="Active"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Advanced (Admin Only)" groups="base.group_system">
+                            <group>
+                                <group>
+                                    <field name="code"/>
+                                    <field name="source_type"/>
+                                    <field name="res_model" invisible="source_type != 'domain'"/>
+                                    <field name="domain" invisible="source_type != 'domain'"/>
+                                    <field name="count_mode" invisible="source_type != 'domain'"/>
+                                    <field name="sum_field" invisible="source_type != 'domain' or count_mode != 'sum'"/>
+                                    <field name="metabase_card_id" invisible="source_type != 'metabase'"/>
+                                </group>
+                                <group>
+                                    <field name="auto_done_domain"/>
+                                    <field name="anchor_date_field" invisible="not is_recurring"/>
+                                    <field name="row_action_method"/>
+                                </group>
+                            </group>
+                            <group string="Read-Only SQL (System Admin Only)" invisible="source_type != 'sql'">
+                                <field name="sql_query" nolabel="1"
+                                       placeholder="SELECT id, name FROM clinic_patient WHERE base_clinic_id IN (use clinic_ids parameter)"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_workspace_tiles" model="ir.actions.act_window">
+        <field name="name">To-Do Cards</field>
+        <field name="res_model">workspace.tile</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- 5. ESCALATION RULES -->
+    <record id="action_workspace_sla_rules" model="ir.actions.act_window">
+        <field name="name">Escalation Rules</field>
+        <field name="res_model">workspace.sla.rule</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- 6. ADMIN-ONLY TECHNICAL MODELS -->
+    <record id="action_workspace_access_rules" model="ir.actions.act_window">
+        <field name="name">Access Rules</field>
+        <field name="res_model">workspace.access.rule</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <record id="view_workspace_metabase_card_tree" model="ir.ui.view">
+        <field name="name">workspace.metabase.card.tree</field>
+        <field name="model">workspace.metabase.card</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="department_id"/>
+                <field name="metabase_card_id"/>
+                <field name="join_field"/>
+                <field name="sql_join_column"/>
+                <field name="sql_value_column"/>
+                <field name="green_threshold"/>
+                <field name="amber_threshold"/>
+                <field name="last_sync_status"/>
+                <button name="action_sync_card" type="object" string="Sync Now" class="btn-primary"/>
+            </tree>
+        </field>
+    </record>
+    <record id="action_workspace_metabase_cards" model="ir.actions.act_window">
+        <field name="name">Metabase Reports</field>
+        <field name="res_model">workspace.metabase.card</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <record id="action_workspace_metabase_config" model="ir.actions.act_window">
+        <field name="name">Metabase Connection</field>
+        <field name="res_model">workspace.metabase.config</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <record id="action_workspace_snapshots" model="ir.actions.act_window">
+        <field name="name">Raw KPI Log</field>
+        <field name="res_model">workspace.kpi.snapshot</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- MENUS: Clean Everyday Setup + Admin-Only Advanced Submenu -->
+    <menuitem id="menu_my_workspace_root" name="My Workspace" sequence="5" action="action_my_workspace_dashboard"/>
+    <menuitem id="menu_my_workspace_board" name="Dashboard" parent="menu_my_workspace_root" sequence="10" action="action_my_workspace_dashboard"/>
+
+    <menuitem id="menu_my_workspace_setup" name="Setup" parent="menu_my_workspace_root" sequence="20"/>
+    <menuitem id="menu_my_workspace_tiles" name="To-Do Cards" parent="menu_my_workspace_setup" sequence="10" action="action_workspace_tiles"/>
+    <menuitem id="menu_my_workspace_departments" name="Departments" parent="menu_my_workspace_setup" sequence="20" action="action_workspace_departments"/>
+    <menuitem id="menu_my_workspace_hierarchy" name="Team &amp; Reporting" parent="menu_my_workspace_setup" sequence="30" action="action_workspace_org_nodes"/>
+    <menuitem id="menu_my_workspace_sla" name="Escalation Rules" parent="menu_my_workspace_setup" sequence="40" action="action_workspace_sla_rules"/>
+    <menuitem id="menu_my_workspace_tabs" name="Top Menu Tabs" parent="menu_my_workspace_setup" sequence="50" action="action_workspace_tabs"/>
+
+    <menuitem id="menu_my_workspace_advanced" name="Advanced (Admin)" parent="menu_my_workspace_setup" sequence="90" groups="base.group_system"/>
+    <menuitem id="menu_my_workspace_access" name="Access Rules" parent="menu_my_workspace_advanced" sequence="10" action="action_workspace_access_rules"/>
+    <menuitem id="menu_my_workspace_cards" name="Metabase Reports" parent="menu_my_workspace_advanced" sequence="20" action="action_workspace_metabase_cards"/>
+    <menuitem id="menu_my_workspace_mb_conn" name="Metabase Connection" parent="menu_my_workspace_advanced" sequence="30" action="action_workspace_metabase_config"/>
+    <menuitem id="menu_my_workspace_ledger" name="Raw KPI Log" parent="menu_my_workspace_advanced" sequence="40" action="action_workspace_snapshots"/>
+</odoo>

@@ -1,0 +1,1319 @@
+.o_workspace_shell {
+    --ws-bg: #F3F4F6;
+    --ws-surface: #FFFFFF;
+    --ws-ink: #111827;
+    --ws-muted: #4B5563;
+    --ws-border: #D1D5DB;
+    --ws-border-strong: #9CA3AF;
+
+    --ws-brand: #714B67;
+    --ws-brand-dark: #56384E;
+    --ws-brand-tint: #F5EFF3;
+
+    --ws-green: #166534;
+    --ws-green-bg: #DCFCE7;
+    --ws-green-border: #86EFAC;
+    --ws-amber: #92400E;
+    --ws-amber-bg: #FEF3C7;
+    --ws-amber-border: #FCD34D;
+    --ws-red: #991B1B;
+    --ws-red-bg: #FEE2E2;
+    --ws-red-border: #FCA5A5;
+
+    background: var(--ws-bg);
+    color: var(--ws-ink);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    font-variant-numeric: tabular-nums;
+}
+
+.ws-topbar {
+    background: var(--ws-surface);
+    color: var(--ws-ink);
+    border-bottom: 1px solid var(--ws-border);
+    padding: 12px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.ws-brand-badge {
+    background: var(--ws-brand-tint);
+    color: var(--ws-brand);
+    border: 1px solid var(--ws-brand);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+
+.ws-btn-dark {
+    background: var(--ws-surface);
+    color: var(--ws-ink);
+    border: 1px solid var(--ws-border-strong);
+    font-weight: 600;
+    font-size: 12.5px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    transition: background 0.12s ease, border-color 0.12s ease;
+
+    &:hover {
+        background: #F9FAFB;
+        border-color: var(--ws-ink);
+        color: var(--ws-ink);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ws-brand);
+        outline-offset: 2px;
+    }
+}
+
+.ws-btn-accent {
+    background: var(--ws-brand);
+    color: #FFFFFF;
+    border: 1px solid var(--ws-brand-dark);
+    font-weight: 600;
+    font-size: 12.5px;
+    padding: 6px 14px;
+    border-radius: 4px;
+    transition: background 0.12s ease;
+
+    &:hover {
+        background: var(--ws-brand-dark);
+        color: #FFFFFF;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ws-brand);
+        outline-offset: 2px;
+    }
+}
+
+.ws-body {
+    display: grid;
+    grid-template-columns: 272px 1fr;
+    flex: 1;
+    overflow: hidden;
+}
+
+.ws-sidebar {
+    background: var(--ws-surface);
+    border-right: 1px solid var(--ws-border);
+    padding: 12px 12px 24px;
+    overflow-y: auto;
+}
+
+.ws-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ws-muted);
+    margin: 14px 0 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--ws-border);
+}
+
+.ws-nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ws-ink);
+    border-left: 3px solid transparent;
+    margin-bottom: 2px;
+
+    &:hover {
+        background: #F3F4F6;
+    }
+
+    &.active {
+        background: var(--ws-brand-tint);
+        border-left-color: var(--ws-brand);
+        color: var(--ws-brand-dark);
+        font-weight: 700;
+
+        .ws-code-chip {
+            background: var(--ws-brand);
+            color: #FFFFFF;
+            border-color: var(--ws-brand);
+        }
+
+        .ws-role-tag {
+            background: var(--ws-brand);
+            color: #FFFFFF;
+        }
+    }
+}
+
+.ws-code-chip {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: #F3F4F6;
+    color: var(--ws-ink);
+    border: 1px solid var(--ws-border);
+}
+
+.ws-role-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: #E5E7EB;
+    color: var(--ws-ink);
+    margin-right: 6px;
+}
+
+.ws-main {
+    padding: 18px 22px;
+    overflow-y: auto;
+}
+
+.ws-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.ws-kpi-card {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 6px;
+    padding: 14px 16px;
+    transition: border-color 0.12s ease;
+
+    &.active,
+    &:hover {
+        border-color: var(--ws-brand);
+    }
+
+    &.teal  .ws-kpi-num { color: var(--ws-ink); }
+    &.green .ws-kpi-num { color: var(--ws-green); }
+    &.amber .ws-kpi-num { color: var(--ws-amber); }
+    &.red   .ws-kpi-num { color: var(--ws-red); }
+}
+
+.ws-kpi-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ws-muted);
+}
+
+.ws-kpi-num {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.15;
+    margin-top: 4px;
+}
+
+.ws-toolbar {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ws-ledger {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 6px;
+    overflow: hidden;
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+
+    th {
+        background: #F9FAFB;
+        color: var(--ws-ink);
+        font-size: 12px;
+        font-weight: 700;
+        text-align: left;
+        padding: 10px 14px;
+        border-bottom: 2px solid var(--ws-border);
+    }
+
+    td {
+        padding: 11px 14px;
+        border-bottom: 1px solid #E5E7EB;
+        color: var(--ws-ink);
+        vertical-align: middle;
+    }
+
+    tr:hover td {
+        background: var(--ws-brand-tint);
+    }
+}
+
+.ws-row-red td:first-child   { border-left: 3px solid var(--ws-red); }
+.ws-row-amber td:first-child { border-left: 3px solid var(--ws-amber); }
+.ws-row-green td:first-child { border-left: 3px solid var(--ws-green); }
+
+.ws-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid transparent;
+
+    &.green { background: var(--ws-green-bg); color: var(--ws-green); border-color: var(--ws-green-border); }
+    &.amber { background: var(--ws-amber-bg); color: var(--ws-amber); border-color: var(--ws-amber-border); }
+    &.red   { background: var(--ws-red-bg);   color: var(--ws-red);   border-color: var(--ws-red-border); }
+}
+.ws-tab-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ws-tab-btn {
+    background: transparent;
+    color: var(--ws-muted);
+    border: none;
+    border-bottom: 2px solid transparent;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--ws-ink);
+    }
+
+    &.active {
+        color: var(--ws-brand);
+        border-bottom-color: var(--ws-brand);
+        font-weight: 700;
+    }
+}
+
+.ws-dept-select {
+    width: auto;
+    min-width: 170px;
+    border-color: var(--ws-border-strong);
+    color: var(--ws-ink);
+    font-weight: 600;
+}
+
+.ws-user-chip {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ws-ink);
+    background: var(--ws-brand-tint);
+    border: 1px solid var(--ws-border);
+    padding: 4px 10px;
+    border-radius: 4px;
+}
+
+.ws-page-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ws-ink);
+}
+
+.ws-muted-note {
+    font-size: 12.5px;
+    color: var(--ws-muted);
+}
+
+.ws-tile-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 12px;
+}
+
+.ws-tile-card {
+    text-align: left;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+
+    &:hover {
+        border-color: var(--ws-border-strong);
+    }
+
+    &.active {
+        border-color: var(--ws-brand);
+        box-shadow: 0 0 0 1px var(--ws-brand);
+    }
+
+    &.accent-blue  .ws-tile-value { color: #1D4ED8; }
+    &.accent-amber .ws-tile-value { color: var(--ws-amber); }
+    &.accent-green .ws-tile-value { color: var(--ws-green); }
+    &.accent-red   .ws-tile-value { color: var(--ws-red); }
+}
+
+.ws-tile-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ws-ink);
+}
+
+.ws-tile-value {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--ws-brand-dark);
+    margin: 6px 0 4px;
+}
+
+.ws-tile-sub {
+    font-size: 12px;
+    color: var(--ws-muted);
+}
+
+.ws-ledger-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--ws-border);
+    background: var(--ws-surface);
+}
+
+.ws-ledger-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ws-ink);
+}
+
+.ws-ledger-hint {
+    font-size: 12.5px;
+    color: var(--ws-muted);
+    margin-top: 2px;
+}
+
+.ws-search-input {
+    width: 190px;
+    border-color: var(--ws-border-strong);
+}
+
+.ws-row-clickable {
+    cursor: pointer;
+}
+
+.ws-empty-card {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--ws-muted);
+    font-size: 13.5px;
+}
+
+.ws-meter {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    svg {
+        transform: rotate(-90deg);
+    }
+}
+
+.ws-meter-track {
+    fill: none;
+    stroke: #E5E7EB;
+    stroke-width: 4;
+}
+
+.ws-meter-fill {
+    fill: none;
+    stroke: var(--ws-brand);
+    stroke-width: 4;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.25s ease;
+
+    &.is-complete {
+        stroke: var(--ws-green);
+    }
+}
+
+.ws-meter-text {
+    position: absolute;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--ws-ink);
+}
+
+/* Compact single-row topbar & de-zoomed scale */
+.ws-topbar {
+    padding: 8px 16px;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+}
+
+.ws-tab-strip {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 2px;
+}
+
+.ws-tab-btn {
+    white-space: nowrap;
+    font-size: 12.5px;
+    padding: 5px 10px;
+}
+
+.ws-dept-select {
+    min-width: 125px;
+    max-width: 175px;
+    font-size: 12px;
+    padding: 4px 26px 4px 8px;
+}
+
+.ws-user-chip,
+.ws-btn-dark,
+.ws-btn-accent {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 12px;
+    padding: 5px 10px;
+}
+
+.ws-main {
+    padding: 14px 18px;
+}
+
+.ws-page-title {
+    font-size: 18px;
+}
+
+.ws-tile-card {
+    padding: 12px 14px;
+}
+
+.ws-tile-value {
+    font-size: 24px;
+    margin: 4px 0 2px;
+}
+
+/* Keep header + tiles pinned; scroll only inside the table with sticky column headers */
+.o_workspace_shell {
+    overflow: hidden;
+}
+
+.ws-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.ws-tile-strip {
+    flex-shrink: 0;
+}
+
+.ws-ledger {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.ws-ledger-head {
+    flex-shrink: 0;
+}
+
+.ws-ledger .table-responsive {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.ws-ledger thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #F9FAFB;
+}
+
+.ws-pager { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid var(--ws-border); background:#F9FAFB; flex-shrink:0; }
+
+/* Smart Patient Status Badges */
+.ws-ps-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    border: 1px solid transparent;
+    white-space: nowrap;
+
+    .ws-ps-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        flex-shrink: 0;
+    }
+
+    &.ps-visit {
+        background: #DBEAFE;
+        color: #1D4ED8;
+        border-color: #93C5FD;
+    }
+
+    &.ps-active {
+        background: #DCFCE7;
+        color: #166534;
+        border-color: #86EFAC;
+    }
+
+    &.ps-inactive {
+        background: #FEE2E2;
+        color: #991B1B;
+        border-color: #FCA5A5;
+    }
+
+    &.ps-on-medication {
+        background: #FFEDD5;
+        color: #C2410C;
+        border-color: #FDBA74;
+    }
+
+    &.ps-default {
+        background: #F3F4F6;
+        color: #374151;
+        border-color: #D1D5DB;
+    }
+}
+
+/* Executive Accountability Matrix */
+.ws-owner-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: #F9FAFB;
+    border-bottom: 1px solid var(--ws-border);
+    flex-shrink: 0;
+}
+
+.ws-owner-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ws-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.ws-ring-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 4px 8px;
+    cursor: pointer;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+
+    &:hover {
+        background: #F3F4F6;
+        border-color: var(--ws-border);
+    }
+}
+
+.ws-ring-sm {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    svg {
+        transform: rotate(-90deg);
+    }
+
+    span {
+        position: absolute;
+        font-size: 9.5px;
+        font-weight: 800;
+        color: var(--ws-ink);
+    }
+}
+
+.ws-ring-sub {
+    font-size: 10.5px;
+    color: var(--ws-muted);
+    font-weight: 600;
+}
+
+.ws-meter-fill.is-low {
+    stroke: #DC2626;
+}
+
+/* Aligned 2-row topbar (never wraps Org Tree onto a stray line) */
+.ws-topbar.ws-topbar-2row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 18px;
+    overflow: visible;
+}
+
+.ws-topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ws-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.ws-filter-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ws-border);
+    flex-wrap: wrap;
+}
+
+.ws-filter-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ws-filter-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ws-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    margin: 0;
+}
+
+/* Executive KPI strip */
+.ws-exec-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--ws-border);
+    background: #FFFFFF;
+    flex-shrink: 0;
+}
+
+.ws-exec-kpi {
+    background: #F9FAFB;
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ws-exec-kpi-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ws-muted);
+}
+
+.ws-exec-kpi-val {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--ws-ink);
+    line-height: 1.15;
+
+    &.is-amber { color: #B45309; }
+    &.is-red { color: #DC2626; }
+}
+
+.ws-clinic-owners {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ws-clinic-owner-line {
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+/* === PHASE 11: MOBILE-FIRST SCROLL & ANTI-SLOP REWRITE === */
+.o_workspace_shell {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    font-variant-numeric: tabular-nums;
+}
+
+.ws-tab-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ws-tab-btn {
+        white-space: nowrap;
+        flex: 0 0 auto;
+    }
+}
+
+/* Tablet (<= 991px) */
+@media (max-width: 991.98px) {
+    .ws-topbar.ws-topbar-2row {
+        padding: 8px 12px;
+    }
+
+    .ws-topbar-row {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .ws-topbar-actions {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .ws-exec-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Phone (<= 767.98px) — single natural vertical scroll, zero trapped boxes */
+@media (max-width: 767.98px) {
+    /* Unlock outer Odoo & workspace containers so the entire view scrolls smoothly */
+    .o_action_manager:has(.o_workspace_shell),
+    .o_content:has(.o_workspace_shell) {
+        overflow-y: auto !important;
+        height: auto !important;
+        max-height: none !important;
+    }
+
+    .o_workspace_shell {
+        height: auto !important;
+        min-height: 100% !important;
+        max-height: none !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        display: block !important;
+    }
+
+    .ws-main {
+        padding: 10px 10px 32px !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        display: block !important;
+    }
+
+    .ws-ledger {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        border-radius: 6px !important;
+        box-shadow: none !important;
+        margin-bottom: 14px;
+    }
+
+    .ws-ledger .table-responsive {
+        height: auto !important;
+        max-height: none !important;
+        overflow-x: auto !important;
+        overflow-y: visible !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Compact topbar: reclaim ~95px of vertical viewport */
+    .ws-topbar.ws-topbar-2row {
+        position: static !important;
+        padding: 6px 10px !important;
+        gap: 6px !important;
+        box-shadow: none !important;
+    }
+
+    .ws-tab-strip {
+        width: 100%;
+        border-bottom: 1px solid var(--ws-border);
+    }
+
+    .ws-tab-btn {
+        min-height: 38px !important;
+        padding: 6px 10px !important;
+        font-size: 13px !important;
+    }
+
+    .ws-topbar-actions {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        width: 100%;
+        gap: 6px;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+
+        .ws-user-chip,
+        .ws-btn-dark,
+        .ws-btn-accent {
+            flex: 0 0 auto;
+            white-space: nowrap;
+            min-height: 34px !important;
+            padding: 4px 10px !important;
+            font-size: 12px !important;
+            border-radius: 6px !important;
+            display: inline-flex;
+            align-items: center;
+        }
+    }
+
+    /* Compact 2x2 filter grid — fixes truncated text & blocks iOS auto-zoom */
+    .ws-filter-row {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px !important;
+        padding-top: 6px !important;
+        border-top: none !important;
+    }
+
+    .ws-filter-group {
+        display: flex !important;
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 2px !important;
+        width: 100%;
+        min-width: 0;
+        margin-left: 0 !important;
+    }
+
+    .ws-filter-label {
+        font-size: 10px !important;
+        line-height: 1.2;
+    }
+
+    .ws-dept-select,
+    .o_workspace_shell select {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        font-size: 16px !important;
+        line-height: 1.2;
+        padding: 4px 26px 4px 8px !important;
+        border-radius: 6px !important;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+    }
+
+    .o_workspace_shell input[type="text"],
+    .o_workspace_shell input[type="search"] {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        font-size: 16px !important;
+        padding: 4px 10px !important;
+        border-radius: 6px !important;
+    }
+
+    .ws-page-title {
+        font-size: 1.05rem !important;
+        line-height: 1.25;
+    }
+
+    /* Flat hairline 2x2 KPI strip (no nested rounded box clutter) */
+    .ws-exec-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0 !important;
+        padding: 0 !important;
+        background: #FFFFFF;
+        border-bottom: 1px solid var(--ws-border);
+    }
+
+    .ws-exec-kpi {
+        background: transparent !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 9px 12px !important;
+        border-bottom: 1px solid var(--ws-border) !important;
+
+        &:nth-child(odd) {
+            border-right: 1px solid var(--ws-border) !important;
+        }
+
+        &:nth-child(n+3) {
+            border-bottom: none !important;
+        }
+    }
+
+    .ws-exec-kpi-label {
+        font-size: 11px !important;
+    }
+
+    .ws-exec-kpi-val {
+        font-size: 18px !important;
+        font-weight: 800;
+    }
+
+    /* Keep overall % ring right-aligned beside title instead of wrapping to a blank row */
+    .ws-ledger-head {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        padding: 10px 12px !important;
+
+        > div:first-child {
+            flex: 1 1 180px;
+            min-width: 0;
+        }
+    }
+
+    .ws-ledger-title {
+        font-size: 14.5px !important;
+        line-height: 1.25;
+    }
+
+    .ws-ledger-hint {
+        font-size: 11.5px !important;
+        line-height: 1.3;
+    }
+
+    /* Single-line swipeable owner summary strip */
+    .ws-owner-strip {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 7px 10px !important;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+
+        .ws-owner-label,
+        .ws-pill {
+            flex: 0 0 auto;
+            white-space: nowrap;
+        }
+    }
+
+    /* Dense, readable tables with sticky first column */
+    .ws-ledger table {
+        font-size: 12.5px !important;
+        margin-bottom: 0 !important;
+
+        thead th {
+            white-space: nowrap;
+            padding: 8px 8px !important;
+            font-size: 11.5px !important;
+        }
+
+        tbody td {
+            padding: 9px 8px !important;
+            vertical-align: middle;
+        }
+
+        th:first-child,
+        td:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 2;
+            background: #FFFFFF;
+            min-width: 132px;
+            max-width: 158px;
+            word-break: break-word;
+            box-shadow: 2px 0 5px -2px rgba(0, 0, 0, 0.08);
+        }
+
+        thead th:first-child {
+            z-index: 4;
+            background: #F9FAFB;
+        }
+    }
+
+    .ws-ring-btn {
+        min-width: 50px;
+        min-height: 50px;
+        padding: 4px 6px;
+        justify-content: center;
+    }
+
+    .ws-pager {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 10px !important;
+
+        button,
+        .btn {
+            min-height: 38px;
+            min-width: 66px;
+            font-size: 13px;
+        }
+    }
+
+    .ws-ps-badge {
+        font-size: 11px;
+        padding: 2px 7px;
+    }
+}
+
+/* === PHASE 16B: PATIENT NAME ONLY (CLINIC TO-DO ONLY) === */
+/* Scoped strictly to Clinic To-Do queue tables so Accountability % rings stay visible */
+.o_workspace_shell table.ws-todo-patient-only th:not(:first-child),
+.o_workspace_shell table.ws-todo-patient-only td:not(:first-child) {
+    display: none !important;
+}
+
+.o_workspace_shell table.ws-todo-patient-only th:first-child,
+.o_workspace_shell table.ws-todo-patient-only td:first-child {
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+}
+
+/* === PHASE 17: ACCOUNTABILITY RINGS & DRILL-DOWN MOBILE POLISH === */
+/* Keep circular % rings sharp and perfectly round at all widths */
+.o_workspace_shell .ws-ring-btn,
+.o_workspace_shell .ws-ring,
+.o_workspace_shell .ws-exec-ring {
+    flex: 0 0 auto;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.o_workspace_shell .ws-ring-btn svg,
+.o_workspace_shell .ws-ring svg {
+    display: block;
+    shape-rendering: geometricPrecision;
+}
+
+@media (max-width: 767.98px) {
+    /* Crisp, thumb-friendly % rings inside Accountability matrix */
+    .o_workspace_shell .ws-ring-btn {
+        width: 48px !important;
+        height: 48px !important;
+        min-width: 48px !important;
+        min-height: 48px !important;
+        padding: 0 !important;
+        font-size: 11.5px !important;
+        font-weight: 700;
+    }
+
+    /* Keep overall ring beside header crisp and non-shrinking */
+    .o_workspace_shell .ws-ledger-head .ws-ring-btn,
+    .o_workspace_shell .ws-ledger-head .ws-ring {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+
+    /* Prevent ring columns from squeezing circles into ovals */
+    .o_workspace_shell .ws-ledger td:has(.ws-ring-btn),
+    .o_workspace_shell .ws-ledger th:has(.ws-ring-btn) {
+        text-align: center;
+        min-width: 64px;
+        padding: 8px 6px !important;
+    }
+
+    /* Drill-down rows: comfortable spacing & iOS-safe 16px Transfer dropdown */
+    .o_workspace_shell .ws-ledger td select.form-select-sm {
+        min-width: 142px !important;
+        min-height: 40px !important;
+        height: 40px !important;
+        font-size: 16px !important;
+        padding: 4px 28px 4px 8px !important;
+        border-radius: 6px !important;
+    }
+
+    /* Keep pending owner pills & age badges on single crisp lines */
+    .o_workspace_shell .ws-pill,
+    .o_workspace_shell .ws-ps-badge {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        line-height: 1.2;
+    }
+
+    /* Give the clinic cell enough room without hiding the first ring */
+    .o_workspace_shell .ws-ledger table th:first-child,
+    .o_workspace_shell .ws-ledger table td:first-child {
+        min-width: 148px;
+        max-width: 175px;
+    }
+}
+
+/* === PHASE 21: FULL MOBILE OPTIMIZATION === */
+@media (max-width: 767.98px) {
+    /* 1. Single vertical scroll, prevent sideways page drift */
+    .o_workspace_shell {
+        height: auto !important;
+        min-height: 100%;
+        overflow-x: hidden !important;
+        overflow-y: visible !important;
+        padding: 8px 10px 28px !important;
+    }
+
+    .o_workspace_shell .ws-ledger,
+    .o_workspace_shell .ws-table-wrap,
+    .o_workspace_shell .table-responsive {
+        max-height: none !important;
+        overflow-x: auto !important;
+        overflow-y: visible !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* 2. Horizontally scrollable tab strip (single crisp row) */
+    .o_workspace_shell .ws-tabs,
+    .o_workspace_shell .nav-tabs {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 4px;
+        padding-bottom: 2px;
+    }
+
+    .o_workspace_shell .ws-tabs::-webkit-scrollbar,
+    .o_workspace_shell .nav-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .o_workspace_shell .ws-tabs > *,
+    .o_workspace_shell .nav-tabs > * {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+        min-height: 40px;
+    }
+
+    /* 3. Compact wrapping action bar buttons (touch-friendly) */
+    .o_workspace_shell .ws-topbar-actions,
+    .o_workspace_shell .ws-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
+
+    .o_workspace_shell .ws-topbar-actions button,
+    .o_workspace_shell .ws-actions button {
+        min-height: 38px !important;
+        font-size: 13px !important;
+        padding: 6px 10px !important;
+    }
+
+    /* 4. 2x2 filter grid with 16px controls (no iOS Safari auto-zoom) */
+    .o_workspace_shell .ws-filters {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+
+    .o_workspace_shell .ws-filter-group {
+        min-width: 0 !important;
+        width: 100% !important;
+        margin-left: 0 !important;
+    }
+
+    .o_workspace_shell .ws-filters select,
+    .o_workspace_shell .ws-filters input,
+    .o_workspace_shell .ws-search input,
+    .o_workspace_shell input[type="search"],
+    .o_workspace_shell input[type="text"] {
+        font-size: 16px !important;
+        min-height: 44px !important;
+        width: 100% !important;
+    }
+
+    /* 5. KPI summary cards in a tight 2x2 grid */
+    .o_workspace_shell .ws-kpi-grid,
+    .o_workspace_shell .ws-exec-kpis {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+
+    /* 6. Comfortable tap targets for Clinic To-Do patient-only rows */
+    .o_workspace_shell table.ws-todo-patient-only td:first-child {
+        padding: 13px 12px !important;
+        font-size: 15px !important;
+        line-height: 1.35;
+    }
+
+    /* 7. Sticky first column on Accountability matrix */
+    .o_workspace_shell .ws-ledger:not(:has(table.ws-todo-patient-only)) table th:first-child,
+    .o_workspace_shell .ws-ledger:not(:has(table.ws-todo-patient-only)) table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #fff;
+        box-shadow: 2px 0 6px rgba(15, 23, 42, 0.06);
+    }
+
+    /* Keep tile cards single-column or neat 2-col on wider phones */
+    .o_workspace_shell .ws-tile-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+}

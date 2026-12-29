@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_workspace_transfer_request_tree" model="ir.ui.view">
+        <field name="name">workspace.transfer.request.tree</field>
+        <field name="model">workspace.transfer.request</field>
+        <field name="arch" type="xml">
+            <tree string="Transfer Requests" decoration-muted="state == 'expired'"
+                  decoration-success="state == 'approved'" decoration-danger="state == 'rejected'">
+                <field name="name"/>
+                <field name="department_id"/>
+                <field name="from_user_id"/>
+                <field name="to_user_id"/>
+                <field name="approver_id"/>
+                <field name="expires_at"/>
+                <field name="state" widget="badge"/>
+                <button name="action_approve" type="object" string="Approve" class="btn-primary"
+                        invisible="state != 'pending'"/>
+                <button name="action_reject" type="object" string="Reject" class="btn-secondary"
+                        invisible="state != 'pending'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_workspace_transfer_request_form" model="ir.ui.view">
+        <field name="name">workspace.transfer.request.form</field>
+        <field name="model">workspace.transfer.request</field>
+        <field name="arch" type="xml">
+            <form string="Transfer Request">
+                <header>
+                    <button name="action_approve" type="object" string="Approve" class="btn-primary"
+                            invisible="state != 'pending'"/>
+                    <button name="action_reject" type="object" string="Reject" class="btn-secondary"
+                            invisible="state != 'pending'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,approved,rejected,expired"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="assignment_id"/>
+                            <field name="department_id"/>
+                            <field name="from_user_id"/>
+                            <field name="to_user_id"/>
+                        </group>
+                        <group>
+                            <field name="approver_id"/>
+                            <field name="expires_at"/>
+                            <field name="decided_by"/>
+                            <field name="decided_at"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="reason" placeholder="Optional reason for transferring this To-Do"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_workspace_transfer_request_kanban" model="ir.ui.view">
+        <field name="name">workspace.transfer.request.kanban</field>
+        <field name="model">workspace.transfer.request</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile">
+                <field name="name"/>
+                <field name="department_id"/>
+                <field name="from_user_id"/>
+                <field name="to_user_id"/>
+                <field name="approver_id"/>
+                <field name="expires_at"/>
+                <field name="state"/>
+                <templates>
+                    <t t-name="kanban-box">
+                        <div class="oe_kanban_global_click p-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <strong><field name="name"/></strong>
+                                <field name="state" widget="badge"/>
+                            </div>
+                            <div class="text-muted small mb-2">
+                                <div>Dept: <field name="department_id"/></div>
+                                <div>Approver: <field name="approver_id"/></div>
+                                <div>Expires: <field name="expires_at"/></div>
+                            </div>
+                            <div class="d-flex gap-2" t-if="record.state.raw_value == 'pending'">
+                                <button name="action_approve" type="object" class="btn btn-primary btn-sm flex-fill">Approve</button>
+                                <button name="action_reject" type="object" class="btn btn-secondary btn-sm flex-fill">Reject</button>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="action_workspace_transfer_request" model="ir.actions.act_window">
+        <field name="name">Transfer Requests</field>
+        <field name="res_model">workspace.transfer.request</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="domain">[('state', '!=', 'expired')]</field>
+    </record>
+
+    <menuitem id="menu_workspace_transfer_requests"
+              name="Transfer Requests"
+              parent="menu_my_workspace_root"
+              action="action_workspace_transfer_request"
+              sequence="30"/>
+</odoo>

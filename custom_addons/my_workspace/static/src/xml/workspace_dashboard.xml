@@ -1,0 +1,532 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="my_workspace.DashboardTemplate">
+        <div class="o_workspace_shell">
+            <!-- Dynamic Department Tab Bar -->
+            <div class="ws-topbar ws-topbar-2row">
+                <div class="ws-topbar-row">
+                    <div class="ws-tab-strip">
+                        <button type="button"
+                                t-att-class="'ws-tab-btn ' + (state.execMode ? 'active' : '')"
+                                t-on-click="openExecutiveView">
+                            Accountability
+                        </button>
+                        <t t-foreach="state.bootstrap.tabs" t-as="tab" t-key="tab.id">
+                            <button type="button"
+                                    t-att-class="'ws-tab-btn ' + (!state.execMode and state.activeTabCode === tab.code ? 'active' : '')"
+                                    t-on-click="() =&gt; this.selectTab(tab)">
+                                <t t-esc="tab.name"/>
+                            </button>
+                        </t>
+                    </div>
+                    <div class="ws-topbar-actions">
+                        <span class="ws-user-chip">
+                            <t t-esc="state.bootstrap.role_label"/>: <t t-esc="state.bootstrap.user_name"/>
+                        </span>
+                        <button type="button" class="ws-btn-dark" t-on-click="refreshAll">Refresh</button>
+                        <button type="button" class="ws-btn-dark" t-if="state.bootstrap.is_admin" t-on-click="openTileSetup">Configure Tiles</button>
+                        <button type="button" class="ws-btn-accent" t-if="state.bootstrap.is_admin" t-on-click="openHierarchySetup">Org Tree</button>
+                    </div>
+                </div>
+                <div class="ws-filter-row">
+                    <!-- PHASE 22: DEPT LOCKED FOR NON-ADMIN -->
+                    <div class="ws-filter-group" t-if="state.bootstrap.is_admin">
+                        <label class="ws-filter-label">Dept</label>
+                        <select t-if="state.bootstrap.departments.length &gt; 1"
+                                class="form-select form-select-sm ws-dept-select"
+                                t-att-value="state.departmentCode"
+                                t-on-change="onDepartmentChange">
+                            <t t-foreach="state.bootstrap.departments" t-as="dept" t-key="dept.id">
+                                <option t-att-value="dept.code"><t t-esc="dept.name"/></option>
+                            </t>
+                        </select>
+                        <span t-else="" class="ws-muted-note fw-bold">
+                            <t t-if="state.bootstrap.active_department"><t t-esc="state.bootstrap.active_department.name"/></t>
+                        </span>
+                    </div>
+                    <div class="ws-filter-group">
+                        <label class="ws-filter-label">Status</label>
+                        <select class="form-select form-select-sm ws-dept-select"
+                                t-att-value="state.patientStatusFilter"
+                                title="Filter workspace by patient status"
+                                t-on-change="onPatientStatusChange">
+                            <t t-foreach="state.bootstrap.patient_status_options || []" t-as="opt" t-key="opt.value">
+                                <option t-att-value="opt.value"><t t-esc="opt.label"/></option>
+                            </t>
+                        </select>
+                    </div>
+                    <div class="ws-filter-group" t-if="state.bootstrap.available_clinics and state.bootstrap.available_clinics.length">
+                        <label class="ws-filter-label">Clinic</label>
+                        <select class="form-select form-select-sm ws-dept-select"
+                                t-att-value="state.selectedClinicId"
+                                t-on-change="onClinicChange">
+                            <option value="">All Clinics</option>
+                            <t t-foreach="state.bootstrap.available_clinics" t-as="cl" t-key="cl.id">
+                                <option t-att-value="cl.id"><t t-esc="cl.name"/></option>
+                            </t>
+                        </select>
+                    </div>
+                    <div class="ws-filter-group ms-auto" t-if="state.bootstrap.is_admin and state.bootstrap.preview_nodes and state.bootstrap.preview_nodes.length">
+                        <label class="ws-filter-label">View as</label>
+                        <select class="form-select form-select-sm ws-dept-select"
+                                t-att-value="state.previewNodeId"
+                                title="Preview workspace as another role/node"
+                                t-on-change="onPreviewRoleChange">
+                            <option value="">Myself</option>
+                            <t t-foreach="state.bootstrap.preview_nodes" t-as="pn" t-key="pn.id">
+                                <option t-att-value="pn.id"><t t-esc="pn.label"/></option>
+                            </t>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ws-main">
+                <!-- Header Row -->
+                <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-2 mb-3">
+                    <h2 class="ws-page-title mb-0">
+                        <t t-if="state.execMode">
+                            Executive Accountability
+                        </t>
+                        <t t-elif="state.bootstrap.active_department">
+                            <t t-esc="state.bootstrap.active_department.code"/> To-Do · Today
+                        </t>
+                        <t t-else="">Workspace</t>
+                    </h2>
+                    <span class="ws-muted-note">
+                        <t t-esc="state.bootstrap.today_label"/> · Click a tile to open its queue
+                    </span>
+                </div>
+
+                <!-- TILES TAB -->
+                <!-- EXECUTIVE ACCOUNTABILITY MATRIX (ROUND % PER CLINIC x TASK) -->
+                <t t-if="state.execMode">
+                    <div class="ws-ledger" t-if="!state.execDrill">
+                        <div class="ws-exec-kpis" t-if="state.execData.summary">
+                            <div class="ws-exec-kpi">
+                                <span class="ws-exec-kpi-label">Clinics Tracked</span>
+                                <span class="ws-exec-kpi-val"><t t-esc="state.execData.summary.clinic_count"/></span>
+                            </div>
+                            <div class="ws-exec-kpi">
+                                <span class="ws-exec-kpi-label">Total Pending</span>
+                                <span class="ws-exec-kpi-val is-amber"><t t-esc="state.execData.summary.total_pending"/></span>
+                            </div>
+                            <div class="ws-exec-kpi">
+                                <span class="ws-exec-kpi-label">Overdue / Escalated</span>
+                                <span class="ws-exec-kpi-val is-red"><t t-esc="state.execData.summary.total_overdue"/></span>
+                            </div>
+                            <div class="ws-exec-kpi">
+                                <span class="ws-exec-kpi-label">Overall Completion</span>
+                                <span class="ws-exec-kpi-val"><t t-esc="state.execData.overall_pct || 0"/>%</span>
+                            </div>
+                        </div>
+
+                        <div class="ws-ledger-head">
+                            <div>
+                                <div class="ws-ledger-title">Clinic &amp; User Accountability</div>
+                                <div class="ws-ledger-hint">Worst-performing clinics first · Click any round % ring to inspect assigned users &amp; missed tasks</div>
+                            </div>
+                            <div class="ws-meter" title="Overall completion across visible clinics">
+                                <svg width="44" height="44" viewBox="0 0 44 44">
+                                    <circle class="ws-meter-track" cx="22" cy="22" r="18"/>
+                                    <circle t-att-class="'ws-meter-fill ' + ((state.execData.overall_pct || 0) === 100 ? 'is-complete' : '')"
+                                            cx="22" cy="22" r="18"
+                                            stroke-dasharray="113.097"
+                                            t-att-stroke-dashoffset="miniRingOffset(state.execData.overall_pct) * (18/16)"/>
+                                </svg>
+                                <span class="ws-meter-text"><t t-esc="state.execData.overall_pct || 0"/>%</span>
+                            </div>
+                        </div>
+
+                        <div t-if="state.execData.user_summary and state.execData.user_summary.length" class="ws-owner-strip">
+                            <span class="ws-owner-label">Top Pending Owners:</span>
+                            <t t-foreach="state.execData.user_summary.slice(0, 6)" t-as="u" t-key="u.owner">
+                                <span t-att-class="'ws-pill ' + (u.overdue &gt; 0 ? 'red' : 'amber')">
+                                    <t t-esc="u.owner"/>: <t t-esc="u.pending"/> pending
+                                    <t t-if="u.overdue &gt; 0"> (<t t-esc="u.overdue"/> overdue)</t>
+                                </span>
+                            </t>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="width: 26%;">Clinic</th>
+                                        <th style="width: 34%;">Assigned Owner &amp; Pending Tasks</th>
+                                        <th class="text-center" style="width: 95px;">Overall</th>
+                                        <t t-foreach="state.execData.tiles || []" t-as="tm" t-key="tm.id">
+                                            <th class="text-center" style="width: 145px;"><t t-esc="tm.name"/></th>
+                                        </t>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-if="!(state.execData.clinics || []).length">
+                                        <tr><td colspan="10" class="text-center py-5 ws-muted-note">No clinics in scope.</td></tr>
+                                    </t>
+                                    <t t-foreach="state.execData.clinics || []" t-as="cl" t-key="cl.clinic_id">
+                                        <tr>
+                                            <td>
+                                                <div class="fw-bold"><t t-esc="cl.clinic_name"/></div>
+                                                <div class="ws-muted-note">
+                                                    <t t-esc="cl.pending"/> pending
+                                                    <t t-if="cl.overdue &gt; 0"> · <span class="text-danger fw-bold"><t t-esc="cl.overdue"/> overdue</span></t>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <t t-if="cl.owners and cl.owners.length">
+                                                    <div class="ws-clinic-owners">
+                                                        <t t-foreach="cl.owners" t-as="ow" t-key="ow.owner">
+                                                            <div class="ws-clinic-owner-line">
+                                                                <span class="fw-bold"><t t-esc="ow.owner"/></span>
+                                                                <span class="ws-muted-note"> · <t t-esc="ow.tasks_label"/></span>
+                                                                <span t-if="ow.overdue &gt; 0" class="ws-pill red ms-1"><t t-esc="ow.overdue"/> overdue</span>
+                                                            </div>
+                                                        </t>
+                                                    </div>
+                                                </t>
+                                                <span t-else="" class="ws-muted-note">All clear</span>
+                                            </td>
+                                            <td class="text-center">
+                                                <t t-if="cl.has_tasks">
+                                                    <div class="ws-ring-sm">
+                                                        <svg width="38" height="38" viewBox="0 0 38 38">
+                                                            <circle class="ws-meter-track" cx="19" cy="19" r="16"/>
+                                                            <circle t-att-class="'ws-meter-fill ' + (cl.pct &gt;= 80 ? 'is-complete' : (cl.pct &lt; 40 ? 'is-low' : ''))"
+                                                                    cx="19" cy="19" r="16"
+                                                                    stroke-dasharray="100.53"
+                                                                    t-att-stroke-dashoffset="miniRingOffset(cl.pct)"/>
+                                                        </svg>
+                                                        <span><t t-esc="cl.pct"/>%</span>
+                                                    </div>
+                                                </t>
+                                                <span t-else="" class="ws-muted-note">—</span>
+                                            </td>
+                                            <t t-foreach="cl.cells" t-as="cell" t-key="cell.tile_id">
+                                                <td class="text-center">
+                                                    <button t-if="cell.has_tasks"
+                                                            type="button"
+                                                            class="ws-ring-btn"
+                                                            t-att-title="cell.done + '/' + cell.total + ' done · Click for assigned users'"
+                                                            t-on-click="() =&gt; this.openExecDrilldown(cl.clinic_id, cell.tile_id)">
+                                                        <div class="ws-ring-sm">
+                                                            <svg width="38" height="38" viewBox="0 0 38 38">
+                                                                <circle class="ws-meter-track" cx="19" cy="19" r="16"/>
+                                                                <circle t-att-class="'ws-meter-fill ' + (cell.pct &gt;= 80 ? 'is-complete' : (cell.pct &lt; 40 ? 'is-low' : ''))"
+                                                                        cx="19" cy="19" r="16"
+                                                                        stroke-dasharray="100.53"
+                                                                        t-att-stroke-dashoffset="miniRingOffset(cell.pct)"/>
+                                                            </svg>
+                                                            <span><t t-esc="cell.pct"/>%</span>
+                                                        </div>
+                                                        <div class="ws-ring-sub"><t t-esc="cell.pending"/> left</div>
+                                                    </button>
+                                                    <span t-else="" class="ws-muted-note" title="No tasks in this clinic">—</span>
+                                                </td>
+                                            </t>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- DRILL-DOWN: WHO WAS ASSIGNED WHAT & WHO MISSED IT -->
+                    <div class="ws-ledger" t-else="">
+                        <div class="ws-ledger-head">
+                            <div>
+                                <div class="ws-ledger-title"><t t-esc="state.execDrill.title"/></div>
+                                <div class="ws-ledger-hint">Overdue &amp; unassigned items listed first · Click any row to open the patient record</div>
+                            </div>
+                            <button type="button" class="ws-btn-dark" t-on-click="closeExecDrilldown">← Back to Clinics</button>
+                        </div>
+                        <div t-if="state.execDrill.user_breakdown and state.execDrill.user_breakdown.length" class="ws-owner-strip">
+                            <span class="ws-owner-label">Missed by User:</span>
+                            <t t-foreach="state.execDrill.user_breakdown" t-as="ub" t-key="ub.owner">
+                                <span t-att-class="'ws-pill ' + (ub.overdue &gt; 0 ? 'red' : 'amber')">
+                                    <t t-esc="ub.owner"/>: <t t-esc="ub.pending"/> pending
+                                    <t t-if="ub.overdue &gt; 0"> (<t t-esc="ub.overdue"/> overdue)</t>
+                                </span>
+                            </t>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Patient / Record</th>
+                                        <th>Assigned To</th>
+                                        <th style="width: 165px;">Transfer To</th>
+                                        <th style="width: 90px;">Age</th>
+                                        <th style="width: 130px;">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-if="!(state.execDrill.rows || []).length">
+                                        <tr><td colspan="5" class="text-center py-5 ws-muted-note">No records found for this clinic &amp; task.</td></tr>
+                                    </t>
+                                    <t t-foreach="state.execDrill.rows || []" t-as="dr" t-key="dr.id">
+                                        <tr class="ws-row-clickable" t-on-click="() =&gt; this.openExecRecord(dr.id)">
+                                            <td class="fw-bold"><t t-esc="dr.name"/></td>
+                                            <td><t t-esc="dr.owner"/></td>
+                                            <td t-on-click.stop="">
+                                                <select t-if="!dr.is_done and state.transferUsers.length"
+                                                        class="form-select form-select-sm"
+                                                        style="min-width: 130px;"
+                                                        t-on-change="(ev) =&gt; this.onTransferTask(dr, ev)">
+                                                    <option value="">Transfer...</option>
+                                                    <t t-foreach="state.transferUsers" t-as="tu" t-key="tu.id">
+                                                        <option t-att-value="tu.id"><t t-esc="tu.label"/></option>
+                                                    </t>
+                                                </select>
+                                                <span t-else="" class="ws-muted-note">—</span>
+                                            </td>
+                                            <td><t t-esc="dr.age_label"/></td>
+                                            <td>
+                                                <span t-att-class="'ws-pill ' + (dr.is_done ? 'green' : (dr.escalated_to ? 'red' : 'amber'))">
+                                                    <t t-if="dr.is_done">Done</t>
+                                                    <t t-elif="dr.escalated_to">Overdue → <t t-esc="dr.escalated_to"/></t>
+                                                    <t t-else="">Pending</t>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <t t-elif="!activeTab || activeTab.tab_type === 'tiles'">
+                    <t t-if="!state.bootstrap.tiles.length">
+                        <div class="ws-empty-card">
+                            No tiles configured for this department yet. Open <strong>Configure Tiles</strong> to add one without coding.
+                        </div>
+                    </t>
+                    <t t-else="">
+                        <!-- Clickable Tile Strip -->
+                        <div class="ws-tile-strip">
+                            <t t-foreach="state.bootstrap.tiles" t-as="tile" t-key="tile.id">
+                                <button type="button"
+                                        t-att-class="'ws-tile-card accent-' + tile.accent_color + (state.activeTileId === tile.id ? ' active' : '')"
+                                        t-on-click="() =&gt; this.selectTile(tile.id)">
+                                    <div class="ws-tile-name"><t t-esc="tile.name"/></div>
+                                    <div class="ws-tile-value"><t t-esc="tile.count_display"/></div>
+                                    <div class="ws-tile-sub">
+                                        <t t-if="tile.error">Query error</t>
+                                        <t t-elif="tile.subtitle"><t t-esc="tile.subtitle"/></t>
+                                        <t t-elif="tile.is_recurring">Every <t t-esc="tile.repeat_every_days"/> days</t>
+                                        <t t-else="">&#160;</t>
+                                    </div>
+                                </button>
+                            </t>
+                        </div>
+
+                        <!-- Active Tile Drill-Down Table -->
+                        <t t-if="activeTile">
+                            <div class="ws-ledger mt-3">
+                                <div class="ws-ledger-head">
+                                    <div>
+                                        <div class="ws-ledger-title"><t t-esc="activeTile.name"/></div>
+                                        <div class="ws-ledger-hint" t-if="activeTile.auto_done_label">
+                                            <t t-esc="activeTile.auto_done_label"/>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                                        <div class="ws-meter" title="Completion % of loaded rows">
+                                            <svg width="44" height="44" viewBox="0 0 44 44">
+                                                <circle class="ws-meter-track" cx="22" cy="22" r="18"/>
+                                                <circle t-att-class="'ws-meter-fill ' + ((state.table.done_pct || 0) === 100 ? 'is-complete' : '')"
+                                                        cx="22" cy="22" r="18"
+                                                        stroke-dasharray="113.097"
+                                                        t-att-stroke-dashoffset="ringOffset"/>
+                                            </svg>
+                                            <span class="ws-meter-text"><t t-esc="state.table.done_pct || 0"/>%</span>
+                                        </div>
+                                        <div class="btn-group btn-group-sm">
+                                            <button type="button"
+                                                    t-att-class="'btn ' + (state.statusFilter === 'all' ? 'ws-btn-accent' : 'ws-btn-dark')"
+                                                    t-on-click="() =&gt; this.setStatusFilter('all')">All</button>
+                                            <button type="button"
+                                                    t-att-class="'btn ' + (state.statusFilter === 'pending' ? 'ws-btn-accent' : 'ws-btn-dark')"
+                                                    t-on-click="() =&gt; this.setStatusFilter('pending')">Pending</button>
+                                            <button type="button"
+                                                    t-att-class="'btn ' + (state.statusFilter === 'done' ? 'ws-btn-accent' : 'ws-btn-dark')"
+                                                    t-on-click="() =&gt; this.setStatusFilter('done')">Done</button>
+                                        </div>
+                                        <input type="text"
+                                               class="form-control form-control-sm ws-search-input"
+                                               placeholder="Filter rows..."
+                                               t-model="state.searchQuery"/>
+                                    </div>
+                                </div>
+
+                                <t t-if="state.rowsLoading">
+                                    <div class="text-center py-5 ws-muted-note">Loading queue...</div>
+                                </t>
+                                <t t-elif="activeTile.error">
+                                    <div class="p-4 text-danger small fw-semibold"><t t-esc="activeTile.error"/></div>
+                                </t>
+                                <t t-else="">
+                                    <div class="table-responsive">
+                                        <table class="ws-todo-patient-only">
+                                            <thead>
+                                                <tr>
+                                                    <t t-foreach="state.table.columns" t-as="col" t-key="col.key">
+                                                        <th><t t-esc="col.label"/></th>
+                                                    </t>
+                                                    <th style="width: 140px;">Patient Status</th>
+                                                    <th style="width: 110px;">Status (auto)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <t t-if="!filteredRows.length">
+                                                    <tr>
+                                                        <td t-att-colspan="state.table.columns.length + 2" class="text-center py-5 ws-muted-note">
+                                                            No matching records in scope.
+                                                        </td>
+                                                    </tr>
+                                                </t>
+                                                <t t-foreach="filteredRows" t-as="row" t-key="row.id">
+                                                    <tr t-att-class="activeTile.has_row_action ? 'ws-row-clickable' : ''"
+                                                        t-on-click="() =&gt; this.onRowClick(row)">
+                                                        <t t-foreach="row.cells" t-as="cell" t-key="cell_index">
+                                                            <td><t t-esc="cell"/></td>
+                                                        </t>
+                                                        <td>
+                                                            <span t-if="row.patient_status_label"
+                                                                  t-att-class="'ws-ps-badge ' + patientStatusClass(row.patient_status)">
+                                                                <span class="ws-ps-dot"/>
+                                                                <t t-esc="row.patient_status_label"/>
+                                                            </span>
+                                                            <span t-else="" class="ws-muted-note">—</span>
+                                                        </td>
+                                                        <td>
+                                                            <span t-att-class="'ws-pill ' + (row.is_done ? 'green' : (row.escalated_to ? 'red' : 'amber'))">
+                                                                <t t-if="row.is_done">Done</t>
+                                                                <t t-elif="row.escalated_to">Esc: <t t-esc="row.escalated_to"/></t>
+                                                                <t t-else="">Pending</t>
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                </t>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div t-if="state.table.total &gt; state.pageSize" class="ws-pager">
+                                        <span class="ws-muted-note">
+                                            Showing <t t-esc="state.offset + 1"/>–<t t-esc="Math.min(state.offset + state.pageSize, state.table.total)"/> of <t t-esc="state.table.total"/>
+                                        </span>
+                                        <div class="d-flex gap-2">
+                                            <button type="button" class="ws-btn-dark" t-att-disabled="state.offset === 0" t-on-click="prevPage">Prev</button>
+                                            <button type="button" class="ws-btn-dark" t-att-disabled="state.offset + state.pageSize &gt;= state.table.total" t-on-click="nextPage">Next</button>
+                                        </div>
+                                    </div>
+                                </t>
+                            </div>
+                        </t>
+                    </t>
+                </t>
+
+                <!-- METABASE REPORTS TAB -->
+                <t t-elif="activeTab and activeTab.tab_type === 'metabase'">
+                    <div class="ws-ledger">
+                        <div class="ws-ledger-head">
+                            <div class="ws-ledger-title">Linked Metabase Reports</div>
+                            <button type="button" class="ws-btn-accent" t-att-disabled="state.syncing" t-on-click="syncMetabaseNow" t-if="state.bootstrap.is_admin">
+                                <t t-if="state.syncing">Syncing...</t>
+                                <t t-else="">Sync Metabase Now</t>
+                            </button>
+                        </div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Report / KPI</th>
+                                    <th style="width: 140px;">Card ID</th>
+                                    <th>Last Sync</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-if="!state.bootstrap.metabase_cards.length">
+                                    <tr>
+                                        <td colspan="3" class="text-center py-5 ws-muted-note">No Metabase cards linked for this department.</td>
+                                    </tr>
+                                </t>
+                                <t t-foreach="state.bootstrap.metabase_cards" t-as="c" t-key="c.id">
+                                    <tr>
+                                        <td class="fw-semibold"><t t-esc="c.name"/></td>
+                                        <td>#<t t-esc="c.metabase_card_id"/></td>
+                                        <td class="ws-muted-note"><t t-esc="c.last_sync_status"/></td>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+
+                <!-- EMBEDDED PATIENTS / MY TO-DO TABS (KEEPS WORKSPACE TOPBAR PINNED) -->
+                <t t-elif="activeTab and activeTab.tab_type === 'odoo_action' and (activeTab.code === 'patients' or activeTab.code === 'my_todo')">
+                    <div class="ws-ledger">
+                        <div class="ws-ledger-head">
+                            <div>
+                                <div class="ws-ledger-title"><t t-esc="activeTab.name"/></div>
+                                <div class="ws-ledger-hint">Showing <t t-esc="filteredEmbeddedRows.length"/> of <t t-esc="state.embeddedTab.total"/> records · Click a row to open</div>
+                            </div>
+                            <input type="text"
+                                   class="form-control form-control-sm ws-search-input"
+                                   placeholder="Filter rows..."
+                                   t-model="state.searchQuery"/>
+                        </div>
+                        <t t-if="state.rowsLoading">
+                            <div class="text-center py-5 ws-muted-note">Loading...</div>
+                        </t>
+                        <t t-else="">
+                            <div class="table-responsive">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <t t-foreach="state.embeddedTab.columns" t-as="col" t-key="col.key">
+                                                <th><t t-esc="col.label"/></th>
+                                            </t>
+                                            <th t-if="activeTab.code === 'patients'" style="width: 145px;">Patient Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <t t-if="!filteredEmbeddedRows.length">
+                                            <tr>
+                                                <td t-att-colspan="state.embeddedTab.columns.length || 1" class="text-center py-5 ws-muted-note">
+                                                    No records in scope.
+                                                </td>
+                                            </tr>
+                                        </t>
+                                        <t t-foreach="filteredEmbeddedRows" t-as="row" t-key="row.id">
+                                            <tr class="ws-row-clickable" t-on-click="() =&gt; this.openEmbeddedRow(row)">
+                                                <t t-foreach="row.cells" t-as="cell" t-key="cell_index">
+                                                    <td><t t-esc="cell"/></td>
+                                                </t>
+                                                <td t-if="activeTab.code === 'patients'">
+                                                    <span t-if="row.patient_status_label"
+                                                          t-att-class="'ws-ps-badge ' + patientStatusClass(row.patient_status)">
+                                                        <span class="ws-ps-dot"/>
+                                                        <t t-esc="row.patient_status_label"/>
+                                                    </span>
+                                                    <span t-else="" class="ws-muted-note">—</span>
+                                                </td>
+                                            </tr>
+                                        </t>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </t>
+                    </div>
+                </t>
+
+                <!-- FALLBACK FOR UNLINKED ODOO ACTION TABS -->
+                <t t-else="">
+                    <div class="ws-empty-card">
+                        Set <strong>Target Ref</strong> (an Odoo <code>ir.actions.*</code> XML ID) on this tab under <strong>Department Tabs</strong> to open it directly.
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+</templates>
