@@ -296,3 +296,71 @@ class WorkspaceOrgNode(models.Model):
 
         return {"created": created, "existing_preserved": existing_preserved, "default_role": default_role}
 
+# === PHASE 25: LIVE HR/USER SYNC ===
+_STAFF_ROLE_BY_DEPT = {"BM": "bm", "RS": "rs", "CS": "cs", "ADM": "admin", "MKT": "dept_lead"}
+_MANUAL_LEAD_ROLES = {"head", "dh", "rm", "cm", "gm"}
+
+
+def _sync_org_nodes_for_users(env, users):
+    if not users:
+        return
+    Node = env["workspace.org.node"].sudo()
+    Emp = env["hr.employee"].sudo()
+    Dept = env["workspace.department"].sudo()
+
+    for user in users:
+        nodes = Node.search([("user_id", "=", user.id)])
+        if not nodes:
+            continue
+        emp = Emp.search([("user_id", "=", user.id), ("active", "=", True)], limit=1)
+        vals = {}
+        dept_code = ""
+        if emp and emp.department_id:
+            dept_code = (emp.department_id.name or "").strip().upper()
+            wdept = Dept.search([("hr_department_id", "=", emp.department_id.id), ("active", "=", True)], limit=1)                 or Dept.search([("code", "=ilike", dept_code), ("active", "=", True)], limit=1)
+            if wdept:
+                vals["department_id"] = wdept.id
+                dept_code = (wdept.code or dept_code).upper()
+            job_str = getattr(emp, "job_title", False) or (emp.job_id.name if getattr(emp, "job_id", False) else False) or emp.department_id.name
+            if job_str:
+                if "job_title" in Node._fields:
+                    vals["job_title"] = job_str
+                if "name" in Node._fields:
+                    vals["name"] = job_str
+
+        if "clinic_ids" in user._fields:
+            clinics = user.clinic_ids.sudo()
+            if "clinic_ids" in Node._fields:
+                vals["clinic_ids"] = [(6, 0, clinics.ids)]
+            elif "clinic_id" in Node._fields:
+                vals["clinic_id"] = clinics[0].id if clinics else False
+            elif "clinic_codes" in Node._fields:
+                vals["clinic_codes"] = ", ".join(clinics.mapped("display_name"))
+
+        for node in nodes:
+            node_vals = dict(vals)
+            # Only update role_level for standard dept staff; never overwrite RM/CM/GM/DH/HEAD
+            if "role_level" in Node._fields and dept_code in _STAFF_ROLE_BY_DEPT and node.role_level not in _MANUAL_LEAD_ROLES:
+                node_vals["role_level"] = _STAFF_ROLE_BY_DEPT[dept_code]
+            if node_vals:
+                node.with_context(skip_org_autosync=True).write(node_vals)
+
+
+class HrEmployeeWorkspaceSync(models.Model):
+    _inherit = "hr.employee"
+
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get("skip_org_autosync") and ({"department_id", "job_title", "job_id", "user_id"} & set(vals)):
+            _sync_org_nodes_for_users(self.env, self.mapped("user_id"))
+        return res
+
+
+class ResUsersWorkspaceSync(models.Model):
+    _inherit = "res.users"
+
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get("skip_org_autosync") and "clinic_ids" in vals:
+            _sync_org_nodes_for_users(self.env, self)
+        return res
