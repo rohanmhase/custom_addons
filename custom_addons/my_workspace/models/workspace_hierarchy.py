@@ -194,6 +194,65 @@ class WorkspaceOrgNode(models.Model):
         return self.search([("id", "child_of", user_nodes.ids)]).ids
 
     @api.model
+    def _get_auto_user_hr_vals(self, user):
+        """Fetch job title, workspace department, and clinics from HR + res.users.
+        Never touches parent_id ('Reports To') so reporting lines stay manual.
+        """
+        vals = {}
+        if not user:
+            return vals
+        Emp = self.env["hr.employee"].sudo()
+        Dept = self.env["workspace.department"].sudo()
+        emp = Emp.search([("user_id", "=", user.id), ("active", "=", True)], limit=1)
+        if emp:
+            # Department from hr.employee
+            if emp.department_id and "department_id" in self._fields:
+                wdept = Dept.search([
+                    ("hr_department_id", "=", emp.department_id.id),
+                    ("active", "=", True),
+                ], limit=1) or Dept.search([
+                    ("code", "=ilike", (emp.department_id.name or "").strip()),
+                    ("active", "=", True),
+                ], limit=1)
+                if wdept:
+                    vals["department_id"] = wdept.id
+            # Job title / name from hr.employee
+            job_str = (
+                getattr(emp, "job_title", False)
+                or (emp.job_id.name if getattr(emp, "job_id", False) else False)
+                or (emp.department_id.name if emp.department_id else False)
+            )
+            if job_str:
+                if "job_title" in self._fields:
+                    vals["job_title"] = job_str
+                if "name" in self._fields and not self.name:
+                    vals["name"] = job_str
+
+        # Clinics from res.users.clinic_ids (auto-matched to whichever clinic field exists)
+        if "clinic_ids" in user._fields and user.clinic_ids:
+            clinics = user.clinic_ids.sudo()
+            if "clinic_ids" in self._fields:
+                vals["clinic_ids"] = [(6, 0, clinics.ids)]
+            elif "clinic_id" in self._fields:
+                vals["clinic_id"] = clinics[0].id
+            elif "clinic_codes" in self._fields:
+                vals["clinic_codes"] = ", ".join(clinics.mapped("display_name"))
+        return vals
+
+    def _apply_auto_user_hr_fields(self):
+        for rec in self:
+            if rec.user_id:
+                vals = rec._get_auto_user_hr_vals(rec.user_id)
+                if vals:
+                    rec.with_context(skip_auto_hr_sync=True).write(vals)
+
+    @api.onchange("user_id")
+    def _onchange_user_id_autofill(self):
+        if self.user_id:
+            vals = self._get_auto_user_hr_vals(self.user_id)
+            for k, v in vals.items():
+                setattr(self, k, v)
+
     def action_sync_from_hr(self):
         """Create/link workspace.org.node records from hr.employee.department_id.
         Leaves manually configured role_level designations untouched.
