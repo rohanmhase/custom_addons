@@ -10,6 +10,7 @@
         "security/ir.model.access.csv",
         "data/workspace_seed.xml",
         "views/workspace_views.xml",
+        "security/my_workspace_security.xml",
             "data/workspace_transfer_cron.xml",
             "views/workspace_transfer_views.xml",
     ],
