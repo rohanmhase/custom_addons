@@ -289,6 +289,10 @@ class PatientPSEFeedback(models.Model):
         default=lambda self: self.env.user,
         readonly=True,
     )
+    department_id = fields.Many2one(
+        'hr.department',
+        string='Complaint Department',
+    domain=[('name', 'in',('CS', 'BM', 'RS', 'Receptionist'))])
 
     def write(self, vals):
         today = fields.Date.context_today(self)

@@ -159,6 +159,7 @@
                             <field name="patient_id" options="{'no_open': True}"/>
                             <field name="log_date"/>
                             <field name="feedback_type" required="1"/>
+                            <field name="department_id" invisible="feedback_type != 'complaint'" required="1"/>
                             <field name="feedback_category" required="1"/>
                         </group>
                         <group>
