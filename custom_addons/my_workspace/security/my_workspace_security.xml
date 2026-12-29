@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Visible category so my_workplace appears on Settings -> Users without debug mode -->
+    <record id="module_category_my_workspace" model="ir.module.category">
+        <field name="name">My Workspace</field>
+        <field name="description">Access rights for the My Workspace dashboard and transfer requests.</field>
+        <field name="sequence">50</field>
+        <field name="visible" eval="True"/>
+    </record>
+
     <!-- Primary pilot / rollout access group -->
     <record id="group_my_workplace_user" model="res.groups">
         <field name="name">my_workplace</field>
+        <field name="category_id" ref="module_category_my_workspace"/>
         <field name="comment">Grants access to My Workspace Dashboard and Transfer Requests.</field>
         <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
     </record>
