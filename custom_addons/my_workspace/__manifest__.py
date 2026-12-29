@@ -4,7 +4,7 @@
     "category": "Operations/Productivity",
     "summary": "Hierarchical org workspace with live Metabase KPI sync and self-serve department OKRs",
     "author": "ResearchAyu Systems",
-    "depends": ["base", "mail"],
+    "depends": ["hr", "base", "mail"],
     "data": [
         "data/workspace_cron.xml",
         "security/ir.model.access.csv",
