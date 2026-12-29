@@ -424,7 +424,7 @@ class WorkspaceTile(models.Model):
             "is_admin": scope["is_admin"],
             "preview_node_id": scope["preview_node_id"],
             "preview_nodes": preview_nodes,
-            "role_label": (active_node.role_level.upper() if active_node else "ADMIN"),
+            "role_label": (active_node.role_level.upper() if active_node else ("ADMIN" if scope["is_admin"] else "STAFF")),
             "clinic_label": (
                 scope["user_node"].clinic_code
                 if scope["user_node"] and scope["user_node"].clinic_code
