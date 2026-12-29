@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="ir_cron_workspace_sync_auto_assignments" model="ir.cron">
+        <field name="name">My Workspace: Daily Auto-Assign &amp; To-Do Sync</field>
+        <field name="model_id" ref="model_workspace_tile"/>
+        <field name="state">code</field>
+        <field name="code">model.sync_auto_assignments(limit_per_tile=200, dry_run=False, skip_if_any_open_activity=True)</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="numbercall">-1</field>
+        <field name="doall" eval="False"/>
+        <field name="active" eval="False"/>
+    </record>
+</odoo>

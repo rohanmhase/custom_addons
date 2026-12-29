@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="dept_bm" model="workspace.department">
+        <field name="name">Clinic Managers (BM)</field>
+        <field name="code">BM</field>
+        <field name="sequence">10</field>
+        <field name="tracking_mode">metabase</field>
+    </record>
+    <record id="dept_rs" model="workspace.department">
+        <field name="name">Regeneration Specialists (RS)</field>
+        <field name="code">RS</field>
+        <field name="sequence">20</field>
+        <field name="tracking_mode">metabase</field>
+    </record>
+    <record id="dept_cs" model="workspace.department">
+        <field name="name">Consulting Specialists (CS)</field>
+        <field name="code">CS</field>
+        <field name="sequence">30</field>
+        <field name="tracking_mode">metabase</field>
+    </record>
+    <record id="dept_adm" model="workspace.department">
+        <field name="name">Clinic Admins / Receptionists</field>
+        <field name="code">ADM</field>
+        <field name="sequence">40</field>
+        <field name="tracking_mode">metabase</field>
+    </record>
+    <record id="dept_mkt" model="workspace.department">
+        <field name="name">Marketing &amp; Growth</field>
+        <field name="code">MKT</field>
+        <field name="sequence">50</field>
+        <field name="tracking_mode">manual</field>
+    </record>
+
+    <record id="ir_cron_workspace_metabase_sync" model="ir.cron">
+        <field name="name">My Workspace: Sync Metabase KPI Cards</field>
+        <field name="model_id" ref="model_workspace_metabase_card"/>
+        <field name="state">code</field>
+        <field name="code">model.cron_sync_all_cards()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+        <field name="numbercall">-1</field>
+        <field name="active">True</field>
+    </record>
+
+        <!-- Dynamic Top Tabs for BM & CS -->
+    <record id="tab_bm_clinic_todo" model="workspace.tab">
+        <field name="name">Clinic To-Do</field>
+        <field name="code">clinic_todo</field>
+        <field name="sequence">10</field>
+        <field name="department_id" ref="dept_bm"/>
+        <field name="tab_type">tiles</field>
+    </record>
+    <record id="tab_bm_my_todo" model="workspace.tab">
+        <field name="name">My To-Do</field>
+        <field name="code">my_todo</field>
+        <field name="sequence">20</field>
+        <field name="department_id" ref="dept_bm"/>
+        <field name="tab_type">odoo_action</field>
+    </record>
+    <record id="tab_bm_patients" model="workspace.tab">
+        <field name="name">Patients</field>
+        <field name="code">patients</field>
+        <field name="sequence">30</field>
+        <field name="department_id" ref="dept_bm"/>
+        <field name="tab_type">odoo_action</field>
+    </record>
+    <record id="tab_bm_reports" model="workspace.tab">
+        <field name="name">Reports</field>
+        <field name="code">reports</field>
+        <field name="sequence">40</field>
+        <field name="department_id" ref="dept_bm"/>
+        <field name="tab_type">metabase</field>
+    </record>
+
+    <record id="tab_cs_clinic_todo" model="workspace.tab">
+        <field name="name">Clinic To-Do</field>
+        <field name="code">clinic_todo</field>
+        <field name="sequence">10</field>
+        <field name="department_id" ref="dept_cs"/>
+        <field name="tab_type">tiles</field>
+    </record>
+    <record id="tab_cs_reports" model="workspace.tab">
+        <field name="name">Reports</field>
+        <field name="code">reports</field>
+        <field name="sequence">40</field>
+        <field name="department_id" ref="dept_cs"/>
+        <field name="tab_type">metabase</field>
+    </record>
+
+    <!-- Shared Tile: Extensions due (BM sees Outstanding, CS does not) -->
+    <record id="tile_extensions_due" model="workspace.tile">
+        <field name="name">Extensions due</field>
+        <field name="code">extensions_due</field>
+        <field name="sequence">10</field>
+        <field name="accent_color">neutral</field>
+        <field name="table_subtitle">3 or fewer sessions left</field>
+        <field name="auto_done_label">Turns Done automatically when: Extension payment or plan entered</field>
+        <field name="department_ids" eval="[(6, 0, [ref('dept_bm'), ref('dept_cs')])]"/>
+        <field name="source_type">domain</field>
+        <field name="res_model">clinic.patient</field>
+        <field name="domain">[('remaining_sessions', '&lt;=', 3), ('patient_status', '=', 'on_therapy')]</field>
+        <field name="row_action_method">action_open_pitching</field>
+        <field name="force_modal">True</field>
+    </record>
+    <record id="col_ext_patient" model="workspace.tile.column">
+        <field name="tile_id" ref="tile_extensions_due"/>
+        <field name="sequence">10</field>
+        <field name="label">Patient</field>
+        <field name="field_name">name</field>
+    </record>
+    <record id="col_ext_sessions" model="workspace.tile.column">
+        <field name="tile_id" ref="tile_extensions_due"/>
+        <field name="sequence">20</field>
+        <field name="label">Sessions left</field>
+        <field name="field_name">remaining_sessions</field>
+        <field name="display_type">number</field>
+    </record>
+    <record id="col_ext_last_session" model="workspace.tile.column">
+        <field name="tile_id" ref="tile_extensions_due"/>
+        <field name="sequence">30</field>
+        <field name="label">Last session</field>
+        <field name="field_name">last_therapy_date</field>
+        <field name="display_type">date</field>
+    </record>
+    <record id="col_ext_outstanding_bm" model="workspace.tile.column">
+        <field name="tile_id" ref="tile_extensions_due"/>
+        <field name="sequence">40</field>
+        <field name="label">Outstanding</field>
+        <field name="field_name">outstanding_amount</field>
+        <field name="display_type">currency</field>
+        <field name="department_ids" eval="[(6, 0, [ref('dept_bm')])]"/>
+    </record>
+
+    <!-- BM: Positive X-ray -->
+    <record id="tile_positive_xray" model="workspace.tile">
+        <field name="name">Positive X-ray patients</field>
+        <field name="code">positive_xray</field>
+        <field name="sequence">50</field>
+        <field name="accent_color">green</field>
+        <field name="subtitle">Reference, felicitation, review</field>
+        <field name="department_ids" eval="[(6, 0, [ref('dept_bm')])]"/>
+        <field name="source_type">domain</field>
+        <field name="res_model">clinic.patient</field>
+        <field name="domain">[('latest_xray_status', 'in', ['significant_positive', 'positive'])]</field>
+        <field name="row_action_method">action_open_reference</field>
+        <field name="force_modal">True</field>
+    </record>
+
+    <!-- BM: Recurring 3-day Follow-Up -->
+    <record id="tile_bm_followup_3d" model="workspace.tile">
+        <field name="name">BM Follow-up due</field>
+        <field name="code">bm_followup_3d</field>
+        <field name="sequence">60</field>
+        <field name="accent_color">amber</field>
+        <field name="subtitle">Repeats every 3 days</field>
+        <field name="department_ids" eval="[(6, 0, [ref('dept_bm')])]"/>
+        <field name="source_type">domain</field>
+        <field name="res_model">clinic.patient</field>
+        <field name="is_recurring">True</field>
+        <field name="repeat_every_days">3</field>
+        <field name="anchor_date_field">pet_last_contact_date</field>
+        <field name="row_action_method">action_open_bm_followup</field>
+        <field name="force_modal">True</field>
+    </record>
+
+    <!-- CS Tiles -->
+    <record id="tile_cs_followups" model="workspace.tile">
+        <field name="name">Follow-up consultations</field>
+        <field name="code">cs_followups</field>
+        <field name="sequence">20</field>
+        <field name="accent_color">blue</field>
+        <field name="subtitle">Due today or overdue</field>
+        <field name="department_ids" eval="[(6, 0, [ref('dept_cs')])]"/>
+        <field name="source_type">domain</field>
+        <field name="res_model">clinic.patient</field>
+        <field name="row_action_method">action_open_daily_followup</field>
+        <field name="force_modal">True</field>
+    </record>
+    <record id="tile_cs_walking" model="workspace.tile">
+        <field name="name">Walking test follow-up</field>
+        <field name="code">cs_walking_test</field>
+        <field name="sequence">40</field>
+        <field name="accent_color">green</field>
+        <field name="subtitle">Due today or overdue</field>
+        <field name="department_ids" eval="[(6, 0, [ref('dept_cs')])]"/>
+        <field name="source_type">domain</field>
+        <field name="res_model">clinic.patient</field>
+        <field name="row_action_method">action_open_walking_test</field>
+        <field name="force_modal">True</field>
+    </record>
+
+
+</odoo>
