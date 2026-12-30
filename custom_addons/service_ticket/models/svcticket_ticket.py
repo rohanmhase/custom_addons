@@ -160,6 +160,9 @@ class SvcTicket(models.Model):
     ], string="Payment Type", tracking=True)
     hold_needs_po = fields.Boolean("Needs Purchase Order", tracking=True,
                                    help="Set when the technician requests a PO instead of a plain hold.")
+    hold_urgent_order = fields.Boolean(
+        "Urgent Order", tracking=True,
+        help="After PO approval, return the ticket to its Home Team instead of Accounts.")
     hold_approver_ids = fields.Many2many("svcticket.approver", "svcticket_hold_approver_rel",
                                          "ticket_id", "approver_id", "Requested Approvers")
     hold_note = fields.Text()

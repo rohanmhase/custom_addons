@@ -33,6 +33,7 @@ class SvcTicketHoldWizard(models.TransientModel):
         ("50", "50%"),
         ("100", "100%"),
     ], string="Payment Type")
+    urgent_order = fields.Boolean("Urgent Order")
     quotation_attachment_ids = fields.Many2many(
         "ir.attachment", string="Quotation Documents")
     currency_id = fields.Many2one(related="ticket_id.currency_id")
@@ -56,10 +57,11 @@ class SvcTicketHoldWizard(models.TransientModel):
                 [("needs_financials", "=", True)], limit=1)
             if po_reason:
                 self.reason_id = po_reason
-        else:
-            if self.reason_id and self.reason_id.needs_financials:
-                self.reason_id = False
-            self.payment_type = False
+            else:
+                if self.reason_id and self.reason_id.needs_financials:
+                    self.reason_id = False
+                    self.payment_type = False
+                    self.urgent_order = False
 
     def action_confirm(self):
 
@@ -94,6 +96,7 @@ class SvcTicketHoldWizard(models.TransientModel):
             "hold_po_number": self.po_number if is_po else False,
             "hold_cost": self.estimated_cost if is_po else 0.0,
             "hold_payment_type": self.payment_type if is_po else False,
+            "hold_urgent_order": self.urgent_order if is_po else False,
             "hold_approver_ids": [(6, 0, self.approver_ids.ids)],
             "hold_note": self.note,
             "pre_hold_state": self.pre_hold_state or ticket.state,

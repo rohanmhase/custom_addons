@@ -375,8 +375,41 @@ class SvcTicketMail(models.Model):
             [(_("Ticket"), self.name),
              (_("PO"), po.name if po else "-"),
              (_("Vendor"), po.vendor_name if po else "-"),
+             (_("Payment Type"),
+              dict(self._fields["hold_payment_type"].selection)
+              .get(self.hold_payment_type, "-")),
              (_("Amount to pay"), self.amount_due),
              (_("Accounts must act by"), self._ist(self.sla_deadline))])
+    def _mail_urgent_pos_returned(self, approved_pos):
+        """Notify the Home Team when an urgent approved PO batch returns to them."""
+        self.ensure_one()
+        recipients = (
+            self._team_people(self.team_id) | self.hold_requested_by.partner_id
+        ).filtered(lambda partner: partner.email)
+
+        po_summary = "; ".join(
+            "%s (%s %.2f)" % (
+                po.name, po.currency_id.symbol or "", po.amount
+            )
+            for po in approved_pos
+        )
+        payment_type = dict(
+            self._fields["hold_payment_type"].selection
+        ).get(self.hold_payment_type, "-")
+
+        return self._notify_mail(
+            recipients,
+            _("Urgent approved PO returned - %s") % self.name,
+            _("This PO request was marked Urgent Order. The approved PO batch "
+              "has been returned to the Home Team and was not sent to Accounts."),
+            [
+                (_("Ticket"), self.name),
+                (_("Approved PO(s)"), po_summary or "-"),
+                (_("Payment Type"), payment_type),
+                (_("Returned to"), self.team_id.name or "-"),
+                (_("Forwarded by"), self.env.user.name),
+            ],
+        )
 
     # 17. added for payment
     def _mail_added_for_payment(self):

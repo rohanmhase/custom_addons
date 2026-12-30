@@ -198,7 +198,55 @@ class SvcTicketFlow(models.Model):
 
         approved = self.po_ids.filtered(lambda po: po.state == "approved")
         if not approved:
-            raise UserError(_("There are no approved POs to send to Accounts."))
+            raise UserError(_("There are no approved POs to forward."))
+
+        if self.hold_urgent_order:
+            home_team = self.team_id
+            if not home_team:
+                raise UserError(_("This urgent PO ticket has no Home Team to return to."))
+
+            fix_stage = self._fix_stage()
+            open_lines = self._open_lines()
+            home_fix_lines = open_lines.filtered(
+                lambda line: line.clock_team_id == home_team
+                             and line.stage_id == fix_stage
+                             and not line.is_vetting
+            )
+
+            # Resume the Home Team's paused Fix clock; close PO/approval clocks.
+            for line in open_lines:
+                if line in home_fix_lines:
+                    if line.state == "paused":
+                        line.action_resume(_("Urgent approved PO returned to Home Team"))
+                else:
+                    line.action_close("handoff")
+
+            self.sudo().write({
+                "current_owner_type": "team",
+                "current_approver_ids": [(5, 0, 0)],
+                "current_team_id": home_team.id,
+                "current_user_id": False,
+            })
+
+            # If no Home Team Fix clock was open, start one.
+            if not home_fix_lines:
+                self.env["svcticket.sla.line"].sudo().open_for(
+                    self, "facility", stage=fix_stage)
+
+            self._set_state(
+                "in_progress",
+                note=_("Urgent approved PO batch returned to Home Team"))
+            self._log_event(
+                "handoff",
+                from_lane="po",
+                to_lane="facility",
+                note=_("Urgent approved POs returned to Home Team: %s")
+                     % ", ".join(approved.mapped("name")))
+            self.message_post(body=_(
+                "The PO Team forwarded the approved urgent PO batch to the Home Team."))
+
+            self._mail_urgent_pos_returned(approved)
+            return True
 
         team = self.env["svcticket.team"].search(
             [("team_type", "=", "account_team"), ("active", "=", True)], limit=1)

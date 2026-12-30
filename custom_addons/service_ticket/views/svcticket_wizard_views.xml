@@ -28,6 +28,7 @@
                         <field name="po_number" placeholder="PO / reference (optional)"/>
                         <field name="estimated_cost"/>
                         <field name="payment_type" required="request_type == 'po'"/>
+                        <field name="urgent_order"/>
                         <field name="quotation_attachment_ids"
                                string="Quotation Document(s)"
                                widget="many2many_binary"

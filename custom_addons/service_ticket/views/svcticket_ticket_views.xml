@@ -150,6 +150,8 @@
                                     <field name="hold_cost" readonly="1"/>
                                     <field name="hold_payment_type" readonly="1"
                                            invisible="not hold_needs_po"/>
+                                    <field name="hold_urgent_order" readonly="1"
+                                           invisible="not hold_needs_po"/>
                                     <field name="hold_approver_ids" widget="many2many_tags" readonly="1"/>
                                     <field name="hold_needs_po" readonly="1"/>
                                 </group>
@@ -244,12 +246,12 @@
                                         invisible="state not in ('po_pending',)"/>
                                 <button name="action_send_approved_pos_to_accounts"
                                         type="object"
-                                        string="Send Approved POs to Accounts"
+                                        string="Send Approved POs Forward"
                                         class="btn-success"
                                         invisible="state != 'po_pending'
                                                    or current_owner_type != 'team'
                                                    or not can_act"
-                                        confirm="Only approved POs will be sent. Rejected POs will not be included. Continue?"/>
+                                        confirm="Only approved POs will be forwarded. Urgent Orders return to the Home Team; other approved POs go to Accounts. Continue?"/>
                             </div>
                             <field name="po_ids" nolabel="1" readonly="1">
                                 <tree decoration-muted="state == 'rejected'"
