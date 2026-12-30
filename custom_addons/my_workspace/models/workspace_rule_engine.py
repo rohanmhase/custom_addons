@@ -50,6 +50,18 @@ class WorkspaceRuleMatch(models.Model):
             self._sync_single_rule(tile, patient_ids=pid_list)
 
     @api.model
+    def _effective_cutoff_date(self, tile):
+        """Return effective start date: max(rule_min_start_date, today_ist - rule_lookback_days)."""
+        from datetime import timedelta
+        ist_today = (fields.Datetime.now() + timedelta(hours=5, minutes=30)).date()
+        min_date = tile.rule_min_start_date
+        lookback = tile.rule_lookback_days or 0
+        if lookback > 0:
+            rolling = ist_today - timedelta(days=lookback)
+            return max(min_date, rolling) if min_date else rolling
+        return min_date or False
+
+    @api.model
     def _sync_single_rule(self, tile, patient_ids=None):
         src_name = (tile.rule_source_model or "").strip()
         ev_name = (tile.rule_evidence_model or "").strip()
@@ -84,8 +96,11 @@ class WorkspaceRuleMatch(models.Model):
         except Exception:
             base_dom = []
         src_dom = list(base_dom) + [(prog_f, ">=", milestones[0]), (pat_f, "!=", False)]
+        cutoff_date = self._effective_cutoff_date(tile)
         if start_f and start_f in Src._fields:
             src_dom.append((start_f, "!=", False))
+            if cutoff_date:
+                src_dom.append((start_f, ">=", cutoff_date))
         if patient_ids is not None:
             src_dom.append((pat_f, "in", patient_ids))
 
@@ -171,6 +186,11 @@ class WorkspaceRuleMatch(models.Model):
         """RS Due Follow-up evaluator matching Followup_RS.txt (1st: Day 5 / >=2 therapy days, next: +7d)."""
         params = []
         pat_filter = ""
+        cutoff_sql = ""
+        cutoff_date = self._effective_cutoff_date(tile)
+        if cutoff_date:
+            cutoff_sql = "AND cp.enroll_date >= %s"
+            params.append(cutoff_date)
         if patient_ids is not None:
             pids = [int(i) for i in patient_ids if i]
             if not pids:
@@ -221,6 +241,7 @@ class WorkspaceRuleMatch(models.Model):
             LEFT JOIN FollowupStats fs ON fs.patient_id = cp.id
             WHERE cp.patient_status = 'active'
               {pat_filter}
+              {cutoff_sql}
               AND (fs.last_followup_date IS NOT NULL OR ts.total_therapy_days >= 2)
         )
         SELECT patient_id, patient_name, clinic_id, followup_count,
@@ -286,6 +307,11 @@ class WorkspaceRuleMatch(models.Model):
         """RS Walking test follow-up: due within 2 days of first RS therapy or follow-up."""
         params = []
         pat_filter = ""
+        wt_cutoff_sql = ""
+        cutoff_date = self._effective_cutoff_date(tile)
+        if cutoff_date:
+            wt_cutoff_sql = "AND f.first_rs_date >= %s"
+            params.append(cutoff_date)
         if patient_ids is not None:
             pids = [int(i) for i in patient_ids if i]
             if not pids:
@@ -326,6 +352,7 @@ class WorkspaceRuleMatch(models.Model):
         LEFT JOIN wt ON wt.patient_id = f.patient_id
         WHERE (wt.last_wt_date IS NULL OR wt.last_wt_date < f.first_rs_date)
           {pat_filter}
+          {wt_cutoff_sql}
         """
         self.env.cr.execute(sql, params)
         rows = self.env.cr.fetchall()
@@ -379,6 +406,16 @@ class WorkspaceTileRuleExt(models.Model):
     rule_milestones = fields.Char(string="Milestones (comma-separated)", help="Example: 20,40,60,80")
     rule_evidence_model = fields.Char(string="Evidence Model", help="Example: patient.xray")
     rule_evidence_link_field = fields.Char(string="Evidence Patient Field", default="patient_id")
+    rule_min_start_date = fields.Date(
+        string="Base Start Date",
+        default="2026-12-01",
+        help="Ignore records/enrollments before this date (e.g., 2026-12-01).",
+    )
+    rule_lookback_days = fields.Integer(
+        string="Rolling Window (Days)",
+        default=0,
+        help="If > 0, only include records from the last N days (never earlier than Base Start Date).",
+    )
     rule_evidence_date_fields = fields.Char(
         string="Evidence Date Fields (priority order)",
         default="create_date",
