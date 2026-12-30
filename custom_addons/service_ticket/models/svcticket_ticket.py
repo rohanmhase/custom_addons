@@ -102,6 +102,7 @@ class SvcTicket(models.Model):
         "res.users", string="Documents Requested By", readonly=True, copy=False)
     can_act = fields.Boolean(compute="_compute_can_act",
                              help="True when the current user holds the ticket.")
+    can_approve_ticket = fields.Boolean(compute="_compute_can_approve_ticket")
     can_vet_hold = fields.Boolean(compute="_compute_can_act")
     can_submit_invoice = fields.Boolean(compute="_compute_can_act")
     handoff_option_ids = fields.One2many(
@@ -290,6 +291,15 @@ class SvcTicket(models.Model):
             )
 
     @api.depends("category_id", "subcategory_id")
+    @api.depends("state", "current_approver_ids.user_id")
+    @api.depends_context("uid")
+    def _compute_can_approve_ticket(self):
+        user = self.env.user
+        for rec in self:
+            rec.can_approve_ticket = bool(
+                rec.state == "pending_approval"
+                and user in rec.current_approver_ids.mapped("user_id")
+            )
     @api.depends_context("uid")
     def _compute_can_mark_duplicate(self):
         """Only the approver(s) on the ticket's sub-category (falling back to the

@@ -9,9 +9,11 @@
             <form string="Service Ticket" class="o_svcticket_form">
                 <header>
                     <button name="action_approve_ticket" type="object" string="Approve Ticket"
-                            class="oe_highlight" invisible="state != 'pending_approval'"/>
+                            class="oe_highlight"
+                            invisible="state != 'pending_approval' or not can_approve_ticket"/>
                     <button name="action_reject_ticket" type="object" string="Reject Ticket"
-                            class="btn-danger" invisible="state != 'pending_approval'"/>
+                            class="btn-danger"
+                            invisible="state != 'pending_approval' or not can_approve_ticket"/>
                     <button name="action_accept" type="object" string="Accept" class="oe_highlight"
                             invisible="state != 'new' or not can_act"/>
                     <button name="action_start_work" type="object" string="Start Work" class="oe_highlight"
@@ -77,6 +79,7 @@
                                    groups="!service_ticket.group_manager"/>
                             <field name="current_owner_type" invisible="1"/>
                             <field name="can_act" invisible="1"/>
+                            <field name="can_approve_ticket" invisible="1"/>
                             <field name="can_vet_hold" invisible="1"/>
                             <field name="can_mark_duplicate" invisible="1"/>
                             <field name="is_duplicate" invisible="1"/>
