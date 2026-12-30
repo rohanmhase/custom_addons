@@ -55,6 +55,9 @@ class WorkspaceRuleMatch(models.Model):
         ev_name = (tile.rule_evidence_model or "").strip()
         if not src_name or not ev_name or src_name not in self.env or ev_name not in self.env:
             return
+        if src_name == "patient.session" and ev_name == "patient.assessment":
+            self._sync_rs_followup_rule(tile, patient_ids=patient_ids)
+            return
 
         milestones = sorted({int(x.strip()) for x in (tile.rule_milestones or "").split(",") if x.strip().isdigit()})
         if not milestones:
@@ -157,6 +160,116 @@ class WorkspaceRuleMatch(models.Model):
 
         if to_unlink:
             to_unlink.write({"active": False, "due_milestone": 0, "last_synced": fields.Datetime.now()})
+        if desired:
+            self.sudo().create(list(desired.values()))
+
+    @api.model
+    def _sync_rs_followup_rule(self, tile, patient_ids=None):
+        """RS Due Follow-up evaluator matching Followup_RS.txt (1st: Day 5 / >=2 therapy days, next: +7d)."""
+        params = []
+        pat_filter = ""
+        if patient_ids is not None:
+            pids = [int(i) for i in patient_ids if i]
+            if not pids:
+                return
+            pat_filter = "AND cp.id = ANY(%s)"
+            params.append(pids)
+
+        sql = f"""
+        WITH Params AS (
+            SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date AS report_date
+        ),
+        TherapyStats AS (
+            SELECT ps.patient_id,
+                   MIN(ps.session_date) AS first_therapy_date,
+                   MAX(ps.session_date) AS last_therapy_date,
+                   COUNT(DISTINCT ps.session_date) AS total_therapy_days
+            FROM patient_session ps
+            CROSS JOIN Params p
+            WHERE ps.session_date <= p.report_date
+            GROUP BY ps.patient_id
+        ),
+        FollowupStats AS (
+            SELECT pa.patient_id,
+                   MAX(pa.assessment_date) AS last_followup_date,
+                   COUNT(DISTINCT pa.assessment_date) AS followup_count
+            FROM patient_assessment pa
+            CROSS JOIN Params p
+            WHERE pa.assessment_date <= p.report_date
+            GROUP BY pa.patient_id
+        ),
+        PatientSchedule AS (
+            SELECT cp.id AS patient_id,
+                   cp.name AS patient_name,
+                   COALESCE(cp.base_clinic_id, cp.clinic_id) AS clinic_id,
+                   ts.last_therapy_date,
+                   COALESCE(fs.followup_count, 0) AS followup_count,
+                   CASE
+                       WHEN fs.last_followup_date IS NOT NULL
+                           THEN (fs.last_followup_date + INTERVAL '7 days')::date
+                       WHEN ts.total_therapy_days >= 2
+                           THEN (ts.first_therapy_date + INTERVAL '4 days')::date
+                       ELSE NULL
+                   END AS upcoming_followup,
+                   p.report_date
+            FROM clinic_patient cp
+            CROSS JOIN Params p
+            LEFT JOIN TherapyStats ts ON ts.patient_id = cp.id
+            LEFT JOIN FollowupStats fs ON fs.patient_id = cp.id
+            WHERE cp.patient_status = 'active'
+              {pat_filter}
+              AND (fs.last_followup_date IS NOT NULL OR ts.total_therapy_days >= 2)
+        )
+        SELECT patient_id, patient_name, clinic_id, followup_count,
+               CASE WHEN upcoming_followup < report_date THEN (report_date - upcoming_followup) ELSE 0 END AS missed_days
+        FROM PatientSchedule
+        WHERE upcoming_followup <= report_date
+          AND (
+              upcoming_followup = report_date
+              OR (upcoming_followup < report_date AND last_therapy_date IS NOT NULL AND (report_date - last_therapy_date) < 5)
+          )
+        """
+        self.env.cr.execute(sql, params)
+        rows = self.env.cr.fetchall()
+        now_dt = fields.Datetime.now()
+        desired = {}
+        for pid, p_name, cid, f_cnt, missed_days in rows:
+            status_lbl = f"Missed {missed_days}d" if missed_days > 0 else "Due Today"
+            desired[pid] = {
+                "tile_id": tile.id,
+                "res_model": "clinic.patient",
+                "res_id": pid,
+                "patient_id": pid,
+                "clinic_id": cid or False,
+                "due_milestone": missed_days or 0,
+                "uploaded_count": f_cnt or 0,
+                "reached_count": (f_cnt or 0) + 1,
+                "name": f"{p_name} ({status_lbl})",
+                "last_synced": now_dt,
+                "active": True,
+            }
+
+        ex_dom = [("tile_id", "=", tile.id), ("res_model", "=", "clinic.patient")]
+        if patient_ids is not None:
+            ex_dom.append(("patient_id", "in", [int(i) for i in patient_ids if i]))
+        existing_recs = self.sudo().with_context(active_test=False).search(ex_dom)
+        existing_map = {rec.res_id: rec for rec in existing_recs}
+
+        to_archive = existing_recs.browse()
+        for rid, rec in existing_map.items():
+            target = desired.pop(rid, None)
+            if target is None:
+                to_archive |= rec
+            elif (
+                rec.due_milestone != target["due_milestone"]
+                or rec.uploaded_count != target["uploaded_count"]
+                or rec.clinic_id.id != target["clinic_id"]
+                or not rec.active
+            ):
+                rec.write(target)
+
+        if to_archive:
+            to_archive.write({"active": False, "due_milestone": 0, "last_synced": now_dt})
         if desired:
             self.sudo().create(list(desired.values()))
 
@@ -273,4 +386,39 @@ class PatientBloodReportRuleHook(models.Model):
         res = super().unlink()
         if pids:
             self.env["workspace.rule.match"].sudo()._refresh_for_patients(pids, evidence_model="patient.blood_report")
+        return res
+
+
+class PatientAssessmentRuleHook(models.Model):
+    _inherit = "patient.assessment"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        pids = [p for p in recs.mapped("patient_id.id") if p]
+        if pids:
+            self.env["workspace.rule.match"].sudo()._refresh_for_patients(
+                patient_ids=pids, evidence_model="patient.assessment"
+            )
+        return recs
+
+    def write(self, vals):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().write(vals)
+        if {"assessment_date", "patient_id"} & set(vals):
+            pids.update(self.mapped("patient_id.id"))
+            pids = [p for p in pids if p]
+            if pids:
+                self.env["workspace.rule.match"].sudo()._refresh_for_patients(
+                    patient_ids=pids, evidence_model="patient.assessment"
+                )
+        return res
+
+    def unlink(self):
+        pids = [p for p in self.mapped("patient_id.id") if p]
+        res = super().unlink()
+        if pids:
+            self.env["workspace.rule.match"].sudo()._refresh_for_patients(
+                patient_ids=pids, evidence_model="patient.assessment"
+            )
         return res
