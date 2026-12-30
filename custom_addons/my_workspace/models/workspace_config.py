@@ -856,7 +856,14 @@ class WorkspaceTile(models.Model):
             cl_total = 0
             cl_done = 0
             cl_overdue = 0
+            # PHASE 31: ZERO FALLBACK OWNER
             cl_owners = {}
+            _cl_node = dept_map["nodes"].filtered(lambda n: n.clinic_code == cl.name)[:1] if dept_map.get("nodes") else False
+            clinic_fallback_owner = (
+                (_cl_node.user_id.display_name if _cl_node.user_id else _cl_node.name)
+                if _cl_node
+                else cl.name
+            )
 
             for tile in tiles:
                 Model = self.env.get(tile.res_model)
@@ -904,7 +911,7 @@ class WorkspaceTile(models.Model):
                             if age_h >= threshold:
                                 is_overdue = True
                                 overdue += 1
-                        owner = owner_cache.get(rec.id) or self._resolve_owner_name(rec, cl.name, dept.id if dept else False, tile=tile, dept_map=dept_map)
+                        owner = owner_cache.get(rec.id) or (clinic_fallback_owner if t_counts is not None else self._resolve_owner_name(rec, cl.name, dept.id if dept else False, tile=tile, dept_map=dept_map))
                         stat = user_misses.setdefault(owner, {"owner": owner, "pending": 0, "overdue": 0, "clinics": set()})
                         stat["pending"] += 1
                         if is_overdue:
