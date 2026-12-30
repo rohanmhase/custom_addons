@@ -824,6 +824,21 @@ class WorkspaceTile(models.Model):
             if tot_map and tile.auto_done_domain:
                 d_dom = g_dom + tile._eval_domain(tile.auto_done_domain, clinic_ids)
                 done_map = {rec.id: cnt for rec, cnt in Model._read_group(d_dom, [cf], ["__count"]) if rec}
+            # Same-day (IST) completions for rule tiles: archived today -> count toward Done Today
+            if tile.res_model == "workspace.rule.match" and Model is not None:
+                from datetime import datetime, time, timedelta
+                ist_now = now_dt + timedelta(hours=5, minutes=30)
+                ist_day_start_utc = datetime.combine(ist_now.date(), time.min) - timedelta(hours=5, minutes=30)
+                rd_dom = [
+                    ("tile_id", "=", tile.id),
+                    ("active", "=", False),
+                    ("last_synced", ">=", fields.Datetime.to_string(ist_day_start_utc)),
+                    ("clinic_id", "in", clinic_ids),
+                ]
+                for rec, cnt in Model.sudo().with_context(active_test=False)._read_group(rd_dom, ["clinic_id"], ["__count"]):
+                    if rec:
+                        done_map[rec.id] = done_map.get(rec.id, 0) + cnt
+                        tot_map[rec.id] = tot_map.get(rec.id, 0) + cnt
             # PHASE 30: BATCH SAMPLE RECS PER TILE
             samples_by_cl = {}
             tile_done_ids = set()
@@ -890,9 +905,10 @@ class WorkspaceTile(models.Model):
             cl_overdue = 0
             # PHASE 31: ZERO FALLBACK OWNER
             cl_owners = {}
+            _LEADER_ROLES = {"head", "dh", "rm", "cm", "gm"}
             _cl_node = (
                 dept_map["nodes"].filtered(
-                    lambda n: (
+                    lambda n: n.role_level not in _LEADER_ROLES and (
                         cl.name in [x.strip() for x in (n.clinic_code or "").split(",") if x.strip()]
                         or (n.user_id and "clinic_ids" in n.user_id._fields and cl.id in n.user_id.clinic_ids.ids)
                     )
@@ -903,7 +919,7 @@ class WorkspaceTile(models.Model):
             clinic_fallback_owner = (
                 (_cl_node.user_id.display_name if _cl_node.user_id else _cl_node.name)
                 if _cl_node
-                else cl.name
+                else "Unassigned"
             )
 
             for tile in tiles:
