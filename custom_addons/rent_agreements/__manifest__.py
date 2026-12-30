@@ -19,7 +19,6 @@
         "data/rent_config_data.xml",
         "data/mail_template_data.xml",
         "data/ir_cron_data.xml",
-        "data/lang_date_format.xml",
         "views/rent_location_views.xml",
         "views/rent_config_views.xml",
         "views/rent_owner_views.xml",
