@@ -272,15 +272,50 @@ class SvcTicketMail(models.Model):
              (_("Reason"), reason),
              (_("Your deadline"), self._ist(self.sla_deadline))])
 
-    # 12. PO sent for approval -> the approver(s) only
+    # 12. PO sent for approval -> the approver only; this email has decision links
     def _mail_po_for_approval(self, po, approver, body, attachment_ids=None):
         self.ensure_one()
         return self._send_mail(
             self, approver.partner_id,
             _("Approval required: PO %s for %s") % (po.name, self.name),
-            body,
-            attachment_ids=attachment_ids,
-            cc_partners=self._po_approval_cc())
+            body, attachment_ids=attachment_ids)
+
+    def _mail_po_approval_fyi(self, po, attachment_ids=None):
+        """One information-only email to the former CC audience, with no decision links."""
+        self.ensure_one()
+        recipients = self._po_approval_cc() | self._team_people(self.team_id)
+        recipients -= po.approver_ids.mapped("user_id.partner_id")
+        recipients = recipients.filtered(lambda partner: partner.email)
+        if not recipients:
+            return False
+
+        rows = [
+            (_("Ticket"), self.name),
+            (_("PO"), po.name),
+            (_("Vendor"), po.vendor_name or "-"),
+            (_("Amount"), "%s %.2f" % (po.currency_id.symbol or "", po.amount)),
+            (_("Approver(s)"), ", ".join(po.approver_ids.mapped("display_name"))),
+            (_("Raised by"), po.requested_by.name),
+            (_("Remarks"), po.note or "-"),
+        ]
+        cells = "".join(
+            "<tr><td style='padding:6px 10px;border:1px solid #e3e3e3'><b>%s</b></td>"
+            "<td style='padding:6px 10px;border:1px solid #e3e3e3'>%s</td></tr>"
+            % (_safe_escape(label), _safe_escape(value))
+            for label, value in rows)
+        body = (
+                   "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
+                   "<h3>PO sent for approval - %s</h3>"
+                   "<p>This is an information-only copy. Approval and rejection links "
+                   "were sent separately to the configured approver(s).</p>"
+                   "<table style='border-collapse:collapse'>%s</table></div>"
+               ) % (_safe_escape(self.name), cells)
+
+        return self._send_mail(
+            self, recipients,
+            _("FYI: PO %s sent for approval - %s") % (po.name, self.name),
+            body, attachment_ids=attachment_ids)
+
 
     # 13 / 14 / 15 / 16. PO decided
     def _mail_po_decided(self, po, decided_by, approved, remarks=None, on_call=False):
