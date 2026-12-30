@@ -1004,7 +1004,7 @@ class WorkspaceTile(models.Model):
         dept = scope["active_dept"]
         tile = self.browse(int(tile_id))
         Clinic = self.env.get("clinic.clinic")
-        clinic = Clinic.sudo().browse(int(clinic_id)) if Clinic and clinic_id else False
+        clinic = Clinic.sudo().browse(int(clinic_id)) if Clinic is not None and clinic_id else False
         if not tile.exists() or not clinic or not clinic.exists():
             return {"title": "Details", "rows": [], "user_breakdown": []}
 
