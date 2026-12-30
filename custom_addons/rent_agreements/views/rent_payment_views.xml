@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_rent_payment_tree" model="ir.ui.view">
+        <field name="name">rent.payment.tree</field>
+        <field name="model">rent.payment</field>
+        <field name="arch" type="xml">
+            <tree decoration-danger="is_overdue and status != 'paid'"
+                  decoration-success="status == 'paid'"
+                  decoration-info="status == 'partial'"
+                  decoration-muted="status == 'no_period'">
+                <header>
+                    <button name="%(action_rent_payment_import)d" string="Import Payment Sheet"
+                            type="action" class="btn-primary"/>
+                                    <button name="action_open_payment_report" string="Download Payment Report"
+                            type="object" class="btn-secondary"/>
+                </header>
+                <field name="name"/>
+                <field name="agreement_id"/>
+                <field name="location_id"/>
+                <field name="owner_id"/>
+                <field name="month_from"/>
+                <field name="month_to"/>
+                <field name="arrear" sum="Total"/>
+                <field name="rent" sum="Total"/>
+                <field name="rent_gst" sum="Total"/>
+                <field name="maintenance" sum="Total"/>
+                <field name="maintenance_gst" sum="Total"/>
+                <field name="rent_tds" sum="Total"/>
+                <field name="maintenance_tds" sum="Total"/>
+                <field name="deduct_refundable" sum="Total"/>
+                <field name="deduct_non_refundable" sum="Total"/>
+                <field name="payable_amount" sum="Total"/>
+                <field name="actual_payable_amount" sum="Total"/>
+                <field name="remaining_amount" sum="Total"/>
+                <field name="amount_paid" sum="Total"/>
+                <field name="utr"/>
+                <field name="notes"/>
+                <field name="status" widget="badge"
+                       decoration-success="status == 'paid'"
+                       decoration-warning="status == 'partial'"
+                       decoration-info="status == 'pending'"
+                       decoration-muted="status == 'no_period'"/>
+                <field name="is_overdue" invisible="1"/>
+                <field name="locked" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_rent_payment_form" model="ir.ui.view">
+        <field name="name">rent.payment.form</field>
+        <field name="model">rent.payment</field>
+        <field name="arch" type="xml">
+            <form string="Payment Report">
+                <sheet>
+                    <div class="oe_button_box" name="button_box"/>
+                    <group>
+                        <group>
+                            <field name="agreement_id"/>
+                            <field name="owner_id" domain="[('agreement_id', '=', agreement_id)]"/>
+                            <field name="location_id"/>
+                            <field name="month_from" required="1"/>
+                            <field name="month_to" required="1"/>
+                            <field name="date_due"/>
+                            <field name="locked" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="amount_paid"/>
+                            <field name="date_paid"/>
+                            <field name="utr"/>
+                            <field name="payment_mode"/>
+                            <field name="status"/>
+                            <field name="name" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Amounts" name="amounts">
+                            <group>
+                                <group string="Components (editable)">
+                                    <field name="arrear"/>
+                                    <field name="rent"/>
+                                    <field name="rent_gst"/>
+                                    <field name="maintenance"/>
+                                    <field name="maintenance_gst"/>
+                                    <field name="rent_tds"/>
+                                    <field name="maintenance_tds"/>
+                                    <field name="deduct_refundable"/>
+                                    <field name="deduct_non_refundable"/>
+                                    <field name="notes"/>
+                                </group>
+                                <group string="Computed (locked)">
+                                    <field name="payable_amount" readonly="1"/>
+                                    <field name="actual_payable_amount" readonly="1"/>
+                                    <field name="remaining_amount" readonly="1"/>
+                                    <field name="currency_id" invisible="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Receipt" name="receipt">
+                            <group>
+                                <field name="receipt" widget="binary" filename="receipt_filename"/>
+                                <field name="receipt_filename" invisible="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_rent_payment_search" model="ir.ui.view">
+        <field name="name">rent.payment.search</field>
+        <field name="model">rent.payment</field>
+        <field name="arch" type="xml">
+            <search string="Payment Report">
+                <field name="name"/>
+                <field name="agreement_id"/>
+                <field name="owner_id"/>
+                <field name="location_id"/>
+                <field name="utr"/>
+                <filter string="Pending" name="pending" domain="[('status', '=', 'pending')]"/>
+                <filter string="Partial" name="partial" domain="[('status', '=', 'partial')]"/>
+                <filter string="Paid" name="paid" domain="[('status', '=', 'paid')]"/>
+                <filter string="Overdue" name="overdue" domain="[('is_overdue', '=', True)]"/>
+                <group expand="0" string="Group By">
+                    <filter string="Agreement" name="group_agreement" context="{'group_by': 'agreement_id'}"/>
+                    <filter string="Owner" name="group_owner" context="{'group_by': 'owner_id'}"/>
+                    <filter string="Month From" name="group_month" context="{'group_by': 'month_from'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_rent_payment" model="ir.actions.act_window">
+        <field name="domain">['|', '|', '|', ('monthly_sheet_id', '=', False), ('monthly_sheet_id.state', '=', 'confirmed'), ('monthly_sheet_id.on_hold', '=', True), ('amount_paid', '!=', 0)]</field>
+        <field name="name">Payment Report</field>
+        <field name="res_model">rent.payment</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a payment entry</p>
+            <p>Payment log with rent details, kept separate from the rent agreement.</p>
+        </field>
+    </record>
+    <record id="view_rent_payment_report_wizard_form" model="ir.ui.view">
+        <field name="name">rent.payment.report.wizard.form</field>
+        <field name="model">rent.payment.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Download Payment Report">
+                <group>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                </group>
+                <div class="text-muted" role="status">
+                    Rows whose rent month overlaps the selected range are
+                    downloaded as Excel — for viewing only. Nothing is
+                    uploaded or changed.
+                </div>
+                <footer>
+                    <button name="action_download" string="Download"
+                            type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rent_payment_report_wizard" model="ir.actions.act_window">
+        <field name="name">Download Payment Report</field>
+        <field name="res_model">rent.payment.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

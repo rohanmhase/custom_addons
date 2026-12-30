@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_rent_s3_attachment_tree" model="ir.ui.view">
+        <field name="name">rent.s3.attachment.tree</field>
+        <field name="model">rent.s3.attachment</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="file_name"/>
+                <field name="res_model" readonly="1"/>
+                <field name="create_date"/>
+                <button name="action_view" string="View" type="object"
+                        icon="fa-eye" class="btn-secondary"/>
+                <button name="action_download" string="Download" type="object"
+                        icon="fa-download" class="btn-primary"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_rent_s3_attachment_form" model="ir.ui.view">
+        <field name="name">rent.s3.attachment.form</field>
+        <field name="model">rent.s3.attachment</field>
+        <field name="arch" type="xml">
+            <form string="Document">
+                <header>
+                    <button name="action_view" string="View" type="object"
+                            class="btn-secondary" invisible="not s3_key"/>
+                    <button name="action_download" string="Download" type="object"
+                            class="btn-primary" invisible="not s3_key"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="file" widget="binary" filename="file_name"/>
+                        <field name="file_name" invisible="1"/>
+                        <field name="res_model" invisible="1"/>
+                        <field name="res_id" invisible="1"/>
+                        <field name="record_ref" readonly="1"/>
+                        <field name="s3_key" invisible="not s3_key" readonly="1"/>
+                        <field name="create_date" invisible="not s3_key"/>
+                    </group>
+                    <div class="text-muted">
+                        The PDF is stored in S3 only — never in the Odoo filestore/DB.
+                        Pick another file and save to replace it.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rent_s3_attachment" model="ir.actions.act_window">
+        <field name="name">Documents (S3)</field>
+        <field name="res_model">rent.s3.attachment</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+</odoo>

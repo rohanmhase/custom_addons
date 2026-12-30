@@ -1,0 +1,14 @@
+/* Monthly payment sheet (Payments tab) — image-style layout.
+   Green section headers; red boxes on TDS / deduction cells; black text. */
+.ra-month-sheet .o_list_table thead th {
+    background-color: #c9e7c9;
+    color: #1c1c1c;
+    border-bottom: 1px solid #a8d5a8;
+}
+.ra-month-sheet .o_list_table td {
+    padding: 2px 8px;
+}
+.ra-month-sheet .ra-red-cell {
+    background-color: #f4b6b6;
+    color: #000;
+}

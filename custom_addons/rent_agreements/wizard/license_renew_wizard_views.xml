@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_rent_license_renew_wizard_form" model="ir.ui.view">
+        <field name="name">rent.license.renew.wizard.form</field>
+        <field name="model">rent.license.renew.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Renew Licence">
+                <group>
+                    <group>
+                        <field name="license_id" readonly="1"/>
+                        <field name="license_name"/>
+                        <field name="location_id"/>
+                        <field name="old_date_start"/>
+                        <field name="old_date_end"/>
+                    </group>
+                    <group>
+                        <field name="new_date_start"/>
+                        <field name="new_date_end"/>
+                    </group>
+                </group>
+                <div class="text-muted">
+                    Creates a new draft licence with the same details and reminder settings; payments are not copied.
+                </div>
+                <footer>
+                    <button name="action_renew" string="Create Renewal Draft" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_license_renew_wizard" model="ir.actions.act_window">
+        <field name="name">Renew Licence</field>
+        <field name="res_model">rent.license.renew.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

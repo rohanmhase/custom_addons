@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!--
+            Single configuration record for Rent & Agreements.
+            Everything global (reminder days, recipient mode, the 'all' mail
+            persons) is fetched from this record — there is no settings screen.
+            Managed in the app under Configuration > Reminder Configuration.
+        -->
+        <record id="rent_config_singleton" model="rent.config">
+            <field name="name">Reminder Configuration</field>
+        </record>
+    </data>
+</odoo>

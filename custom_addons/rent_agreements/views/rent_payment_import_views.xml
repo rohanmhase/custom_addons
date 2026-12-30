@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_rent_payment_import_form" model="ir.ui.view">
+        <field name="name">rent.payment.import.form</field>
+        <field name="model">rent.payment.import</field>
+        <field name="arch" type="xml">
+            <form string="Mark as Paid — Import Sheet">
+                <group>
+                    <field name="file" filename="file_name"/>
+                    <field name="file_name" invisible="1"/>
+                </group>
+                <div class="text-muted">
+                    Upload the XLSX sheet with the Amount Paid and UTR columns
+                    filled. Paid rows are locked. Downloading a sheet never
+                    creates payment-log entries — only this import does.
+                </div>
+                <footer>
+                    <button name="action_import" string="Import" type="object"
+                            class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rent_payment_import" model="ir.actions.act_window">
+        <field name="name">Mark as Paid — Import Sheet</field>
+        <field name="res_model">rent.payment.import</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

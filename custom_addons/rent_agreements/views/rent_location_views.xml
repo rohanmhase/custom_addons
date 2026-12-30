@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Locations are FETCHED one-way from the source masters
+        (clinic.clinic + stock.warehouse). This screen is read-only for users;
+        managers can tidy up manual rows, but anything created here is just a
+        harmless label — it is never written back to any source model.
+    -->
+
+    <!-- ===================== LIST ===================== -->
+    <record id="view_rent_location_list" model="ir.ui.view">
+        <field name="name">rent.location.list</field>
+        <field name="model">rent.location</field>
+        <field name="arch" type="xml">
+            <tree string="Locations">
+                <field name="name"/>
+                <field name="source"/>
+                <field name="property_type"/>
+                <field name="source_label" optional="show"/>
+                <field name="current_monthly_rent" optional="show"/>
+                <field name="agreement_count" optional="show"/>
+                <field name="license_count" optional="show"/>
+                <field name="active" optional="hide" widget="boolean_toggle"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- ===================== FORM ===================== -->
+    <record id="view_rent_location_form" model="ir.ui.view">
+        <field name="name">rent.location.form</field>
+        <field name="model">rent.location</field>
+        <field name="arch" type="xml">
+            <form string="Location">
+                <header>
+                    <button name="action_fetch_locations" string="Refresh from Sources" type="object"
+                            class="btn-secondary" groups="rent_agreements.group_rent_agreements_manager"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_agreements" type="object" class="oe_stat_button" icon="fa-file-text-o">
+                            <field name="agreement_count" widget="statinfo" string="Rent Agreements"/>
+                        </button>
+                        <button name="action_open_licenses" type="object" class="oe_stat_button" icon="fa-certificate">
+                            <field name="license_count" widget="statinfo" string="Licences"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="e.g. Sangli — Station Road"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="source"/>
+                            <field name="property_type"/>
+                            <field name="source_label"/>
+                        </group>
+                        <group>
+                            <field name="current_monthly_rent"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <div class="text-muted">
+                        This list is fetched automatically from the source masters (clinic and warehouse records).
+                        Renames there are picked up here; nothing created in this app is ever written back to them.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- ===================== SEARCH ===================== -->
+    <record id="view_rent_location_search" model="ir.ui.view">
+        <field name="name">rent.location.search</field>
+        <field name="model">rent.location</field>
+        <field name="arch" type="xml">
+            <search string="Locations">
+                <field name="name"/>
+                <filter string="From Clinics" name="src_clinic" domain="[('source', '=', 'clinic')]"/>
+                <filter string="From Warehouses" name="src_warehouse" domain="[('source', '=', 'warehouse')]"/>
+                <filter string="Manual" name="src_manual" domain="[('source', '=', 'manual')]"/>
+                <filter string="Archived" name="archived" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Source" name="group_source" context="{'group_by': 'source'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ===================== ACTION ===================== -->
+    <record id="action_rent_location" model="ir.actions.act_window">
+        <field name="name">Locations</field>
+        <field name="res_model">rent.location</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_rent_location_search"/>
+    </record>
+</odoo>

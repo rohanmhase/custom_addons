@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <!--
+            NOTE on syntax (Odoo 17):
+            - subject  -> inline_template engine -> {{ }} (Jinja-like / Odoo safe_eval markers)
+            - body_html -> QWeb engine           -> t-out / t-foreach / t-if
+            The days-left value is passed via context key ra_days_left.
+        -->
+
+        <!-- Rent agreement expiry reminder -->
+        <record id="mail_template_rent_expiry" model="mail.template">
+            <field name="name">Rent Agreement — Expiry Reminder</field>
+            <field name="model_id" ref="model_rent_agreement"/>
+            <field name="subject">{{ object.name }} rent agreement expires in {{ ctx.get('ra_days_left', 0) }} day(s) — {{ object.location_id.name }}</field>
+            <field name="body_html" type="html">
+<div style="margin:0;padding:0;">
+    <p>Hello,</p>
+    <p>This is a reminder that the following rent agreement is approaching its end date:</p>
+    <table style="border-collapse:collapse;width:100%;max-width:640px;">
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Agreement</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="object.name"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Location</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="object.location_id.name"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Start Date</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="format_date(object.date_start)"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">End Date</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;">
+                <b style="color:#b91c1c;"><t t-out="format_date(object.date_end)"/></b>
+                (<t t-out="object.expiry_days_left"/> day(s) left)
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Current Monthly Rent (total)</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="format_amount(object.period_amount_total, object.currency_id)"/></td>
+        </tr>
+    </table>
+    <table style="border-collapse:collapse;width:100%;max-width:640px;margin-top:10px;">
+        <tr>
+            <th style="padding:6px 10px;border:1px solid #d1d5db;background:#e5e7eb;text-align:left;">Owner</th>
+            <th style="padding:6px 10px;border:1px solid #d1d5db;background:#e5e7eb;text-align:right;">Monthly Amount</th>
+        </tr>
+        <tr t-foreach="object.owner_ids" t-as="owner">
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="owner.owner_id.name or owner.name"/></td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;text-align:right;"><t t-out="format_amount(owner.monthly_amount, object.currency_id)"/></td>
+        </tr>
+    </table>
+    <p style="margin-top:12px;">Please plan renewal / vacation well before the end date.</p>
+    <p>Regards,<br/><t t-out="user.company_id.name"/></p>
+</div>
+</field>
+            <field name="auto_delete" eval="False"/>
+        </record>
+
+        <!-- Licence expiry reminder -->
+        <record id="mail_template_license_expiry" model="mail.template">
+            <field name="name">Licence — Expiry Reminder</field>
+            <field name="model_id" ref="model_rent_license"/>
+            <field name="subject">Licence "{{ object.name }}" expires in {{ ctx.get('ra_days_left', 0) }} day(s) — {{ object.location_id.name }}</field>
+            <field name="body_html" type="html">
+<div style="margin:0;padding:0;">
+    <p>Hello,</p>
+    <p>This is a reminder that the following licence is approaching its end date:</p>
+    <table style="border-collapse:collapse;width:100%;max-width:640px;">
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Licence</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="object.name"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Licence Number</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="object.license_number or '-'"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Location</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="object.location_id.name"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Issuing Authority</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="object.issuing_authority or '-'"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Start Date</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="format_date(object.date_start)"/></td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">End Date</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;">
+                <b style="color:#b91c1c;"><t t-out="format_date(object.date_end)"/></b>
+                (<t t-out="object.expiry_days_left"/> day(s) left)
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-weight:bold;">Total Fees Paid</td>
+            <td style="padding:6px 10px;border:1px solid #d1d5db;"><t t-out="format_amount(object.amount_total, object.currency_id)"/></td>
+        </tr>
+    </table>
+    <p style="margin-top:12px;">Please initiate the renewal process before the end date.</p>
+    <p>Regards,<br/><t t-out="user.company_id.name"/></p>
+</div>
+</field>
+            <field name="auto_delete" eval="False"/>
+        </record>
+    </data>
+</odoo>

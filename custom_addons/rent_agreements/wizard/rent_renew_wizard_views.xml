@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_rent_renew_wizard_form" model="ir.ui.view">
+        <field name="name">rent.renew.wizard.form</field>
+        <field name="model">rent.renew.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Renew Rent Agreement">
+                <group>
+                    <group>
+                        <field name="agreement_id" readonly="1"/>
+                        <field name="location_id"/>
+                        <field name="old_date_start"/>
+                        <field name="old_date_end"/>
+                    </group>
+                    <group>
+                        <field name="new_date_start"/>
+                        <field name="new_date_end"/>
+                        <field name="due_day"/>
+                        <field name="escalation_percent"/>
+                    </group>
+                </group>
+                <div class="text-muted">
+                    Creates a new draft agreement with the same location, owners and periods.
+                    Period dates are shifted into the new window and all rents (period totals and fixed owner amounts) are escalated by the % above.
+                    Reminder settings are copied.
+                </div>
+                <footer>
+                    <button name="action_renew" string="Create Renewal Draft" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rent_renew_wizard" model="ir.actions.act_window">
+        <field name="name">Renew Agreement</field>
+        <field name="res_model">rent.renew.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>
