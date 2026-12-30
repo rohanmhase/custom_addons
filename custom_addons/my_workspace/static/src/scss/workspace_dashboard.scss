@@ -1126,6 +1126,19 @@
     box-shadow: none !important;
 }
 
+.o_workspace_shell table.ws-todo-pitching th:nth-child(2),
+.o_workspace_shell table.ws-todo-pitching td:nth-child(2) {
+    display: table-cell !important;
+    width: 140px !important;
+    white-space: nowrap !important;
+    font-weight: 600;
+}
+
+.o_workspace_shell table.ws-todo-pitching th:first-child,
+.o_workspace_shell table.ws-todo-pitching td:first-child {
+    width: auto !important;
+}
+
 /* === PHASE 17: ACCOUNTABILITY RINGS & DRILL-DOWN MOBILE POLISH === */
 /* Keep circular % rings sharp and perfectly round at all widths */
 .o_workspace_shell .ws-ring-btn,

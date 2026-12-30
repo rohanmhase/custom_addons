@@ -368,7 +368,7 @@
                                 </t>
                                 <t t-else="">
                                     <div class="table-responsive">
-                                        <table class="ws-todo-patient-only">
+                                        <table t-att-class="activeTile.code === 'pitching' ? 'ws-todo-patient-only ws-todo-pitching' : 'ws-todo-patient-only'">
                                             <thead>
                                                 <tr>
                                                     <t t-foreach="state.table.columns" t-as="col" t-key="col.key">
