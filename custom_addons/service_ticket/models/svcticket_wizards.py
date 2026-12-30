@@ -29,6 +29,8 @@ class SvcTicketHoldWizard(models.TransientModel):
 
     po_number = fields.Char("PO / Reference")
     estimated_cost = fields.Monetary(currency_field="currency_id")
+    quotation_attachment_ids = fields.Many2many(
+        "ir.attachment", string="Quotation Documents")
     currency_id = fields.Many2one(related="ticket_id.currency_id")
 
     approver_ids = fields.Many2many(
@@ -60,8 +62,21 @@ class SvcTicketHoldWizard(models.TransientModel):
             raise UserError(_("Pick a hold reason."))
         if is_po and not self.approver_ids:
             raise UserError(_("A PO request needs at least one approver."))
+        if is_po and not self.quotation_attachment_ids:
+            raise UserError(_("Attach at least one quotation document to the PO request."))
 
         ticket = self.ticket_id
+        if is_po:
+            quotation_count = len(self.quotation_attachment_ids)
+            ticket._own_attachments(self.quotation_attachment_ids)
+            from .s3_storage import upload_attachments
+            uploaded, _failed = upload_attachments(
+                self.env, ticket, self.quotation_attachment_ids, "quotation")
+            if uploaded != quotation_count:
+                raise UserError(_(
+                    "The quotation document(s) could not all be archived. "
+                    "Check S3 configuration and retry the PO hold request."))
+
         ticket.write({
             "hold_needs_po": is_po,
             "hold_requested_by": self.env.user.id,

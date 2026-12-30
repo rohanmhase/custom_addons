@@ -267,11 +267,13 @@
                             </field>
                             <field name="cloud_photo_ids" nolabel="1" readonly="1"
                                    invisible="not cloud_photo_ids"
-                                   domain="[('kind','=','po')]">
-                                <tree string="S3 Archived PO Documents">
+                                   domain="[('kind','in',['po','quotation'])]">
+                                <tree string="S3 Archived PO Documents and Quotations">
                                     <field name="filename"/>
                                     <button name="action_download" type="object"
                                             string="Download" class="btn-link"/>
+                                    <button name="action_preview" type="object"
+                                            string="Preview" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>

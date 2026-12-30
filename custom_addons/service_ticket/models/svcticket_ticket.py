@@ -814,7 +814,7 @@ class SvcTicketCloudPhoto(models.Model):
     kind = fields.Selection([
         ("intake", "Issue"), ("resolution", "Resolution"),
         ("payment", "Payment Proof"), ("invoice", "Tax Invoice"),
-        ("po", "Purchase Order"),
+        ("po", "Purchase Order"), ("quotation", "Quotation"),
     ], required=True, default="intake")
     filename = fields.Char(required=True)
     url = fields.Char("S3 URL", required=True)
