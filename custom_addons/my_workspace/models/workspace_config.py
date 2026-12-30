@@ -771,6 +771,24 @@ class WorkspaceTile(models.Model):
         }
 
         tile_meta = [{"id": t.id, "name": t.name} for t in tiles]
+        # PHASE 28: READ_GROUP FAST COUNT
+        counts_by_tile = {}
+        for tile in tiles:
+            Model = self.env.get(tile.res_model)
+            cf = (tile.clinic_field_path or "").strip()
+            if Model is None or not cf or "." in cf or cf not in Model._fields or Model._fields[cf].type != "many2one":
+                continue
+            g_dom = self._apply_clinic_domain(Model, tile._eval_domain(tile.domain, clinic_ids), clinic_ids)
+            g_dom = self._apply_patient_status_domain(Model, g_dom, patient_status)
+            tot_rows = Model.read_group(g_dom, [f"{cf}:count"], [cf], lazy=False)
+            tot_map = {r[cf][0]: r.get("__count", r.get(f"{cf}_count", 0)) for r in tot_rows if r.get(cf)}
+            done_map = {}
+            if tot_map and tile.auto_done_domain:
+                d_dom = g_dom + tile._eval_domain(tile.auto_done_domain, clinic_ids)
+                d_rows = Model.read_group(d_dom, [f"{cf}:count"], [cf], lazy=False)
+                done_map = {r[cf][0]: r.get("__count", r.get(f"{cf}_count", 0)) for r in d_rows if r.get(cf)}
+            counts_by_tile[tile.id] = {"total": tot_map, "done": done_map}
+
         clinic_rows = []
         user_misses = {}
         grand_total = 0
@@ -791,11 +809,13 @@ class WorkspaceTile(models.Model):
 
                 base_dom = self._apply_clinic_domain(Model, tile._eval_domain(tile.domain, [cl.id]), [cl.id])
                 base_dom = self._apply_patient_status_domain(Model, base_dom, patient_status)
-                total = Model.search_count(base_dom)
-
-                done = 0
-                if total and tile.auto_done_domain:
-                    done = Model.search_count(base_dom + tile._eval_domain(tile.auto_done_domain, [cl.id]))
+                t_counts = counts_by_tile.get(tile.id)
+                if t_counts is not None:
+                    total = t_counts["total"].get(cl.id, 0)
+                    done = t_counts["done"].get(cl.id, 0) if total else 0
+                else:
+                    total = Model.search_count(base_dom)
+                    done = Model.search_count(base_dom + tile._eval_domain(tile.auto_done_domain, [cl.id])) if (total and tile.auto_done_domain) else 0
                 pending = max(0, total - done)
 
                 # Sample up to 60 records per clinic/tile; scope done_ids to sampled IDs only
