@@ -771,6 +771,7 @@ class WorkspaceTile(models.Model):
         }
 
         tile_meta = [{"id": t.id, "name": t.name} for t in tiles]
+        dept_map = self._get_dept_user_map(dept.id if dept else False)
         # PHASE 28: READ_GROUP FAST COUNT
         counts_by_tile = {}
         for tile in tiles:
@@ -791,9 +792,60 @@ class WorkspaceTile(models.Model):
             if tot_map and tile.auto_done_domain:
                 d_dom = g_dom + tile._eval_domain(tile.auto_done_domain, clinic_ids)
                 done_map = {rec.id: cnt for rec, cnt in Model._read_group(d_dom, [cf], ["__count"]) if rec}
-            counts_by_tile[tile.id] = {"total": tot_map, "done": done_map}
+            # PHASE 30: BATCH SAMPLE RECS PER TILE
+            samples_by_cl = {}
+            tile_done_ids = set()
+            tile_owner_cache = {}
+            pending_cids = [cid for cid, tot in tot_map.items() if tot - done_map.get(cid, 0) > 0]
+            if pending_cids:
+                all_recs = Model.search(g_dom)
+                kept_ids = []
+                for r in all_recs:
+                    cl_val = r[cf]
+                    if not cl_val:
+                        continue
+                    bucket = samples_by_cl.setdefault(cl_val.id, [])
+                    if len(bucket) < 60:
+                        bucket.append(r)
+                        kept_ids.append(r.id)
+                if kept_ids and tile.auto_done_domain:
+                    tile_done_ids = set(
+                        Model.search(
+                            [("id", "in", kept_ids)] + tile._eval_domain(tile.auto_done_domain, pending_cids)
+                        ).ids
+                    )
+                if kept_ids:
+                    s_model = Model._name
+                    Assign = self.env.get("workspace.task.assignment")
+                    if Assign is not None:
+                        for a in Assign.sudo().search([
+                            ("tile_id", "=", tile.id),
+                            ("res_model", "=", s_model),
+                            ("res_id", "in", kept_ids),
+                            ("active", "=", True),
+                            ("assignment_source", "=", "manual_transfer"),
+                            ("owner_id", "!=", False),
+                        ]):
+                            tile_owner_cache[a.res_id] = f"{a.owner_id.display_name} (Transferred)"
+                    missing_ids = [i for i in kept_ids if i not in tile_owner_cache]
+                    if missing_ids and dept_map.get("partner_ids"):
+                        msgs = self.env["mail.message"].sudo().search([
+                            ("model", "=", s_model),
+                            ("res_id", "in", missing_ids),
+                            ("message_type", "in", ("comment", "email")),
+                            ("author_id", "in", list(dept_map["partner_ids"])),
+                        ], order="id desc")
+                        for m in msgs:
+                            if m.res_id not in tile_owner_cache and m.author_id:
+                                tile_owner_cache[m.res_id] = f"{m.author_id.display_name} (Chatter)"
+            counts_by_tile[tile.id] = {
+                "total": tot_map,
+                "done": done_map,
+                "samples": samples_by_cl,
+                "done_ids": tile_done_ids,
+                "owner_cache": tile_owner_cache,
+            }
 
-        dept_map = self._get_dept_user_map(dept.id if dept else False)
         clinic_rows = []
         user_misses = {}
         grand_total = 0
@@ -823,46 +875,21 @@ class WorkspaceTile(models.Model):
                     done = Model.search_count(base_dom + tile._eval_domain(tile.auto_done_domain, [cl.id])) if (total and tile.auto_done_domain) else 0
                 pending = max(0, total - done)
 
-                # Sample up to 60 records per clinic/tile; scope done_ids to sampled IDs only
+                # Sample up to 60 records per clinic/tile (pre-batched once per tile in Phase 30)
                 overdue = 0
                 if pending:
-                    sample_recs = Model.search(list(base_dom), limit=60)
-                    done_ids = set()
-                    if sample_recs and tile.auto_done_domain:
-                        done_ids = set(
-                            Model.search(
-                                [("id", "in", sample_recs.ids)] + tile._eval_domain(tile.auto_done_domain, [cl.id])
-                            ).ids
+                    if t_counts is not None:
+                        sample_recs = t_counts["samples"].get(cl.id, [])
+                        done_ids = t_counts["done_ids"]
+                        owner_cache = t_counts["owner_cache"]
+                    else:
+                        sample_recs = Model.search(list(base_dom), limit=60)
+                        done_ids = (
+                            set(Model.search([("id", "in", sample_recs.ids)] + tile._eval_domain(tile.auto_done_domain, [cl.id])).ids)
+                            if (sample_recs and tile.auto_done_domain) else set()
                         )
+                        owner_cache = {}
                     threshold = sla_by_tile.get(tile.id, 48)
-                    owner_cache = {}
-                    if sample_recs:
-                        s_ids = sample_recs.ids
-                        s_model = sample_recs._name
-                        # Batch manual transfers
-                        Assign = self.env.get("workspace.task.assignment")
-                        if Assign is not None:
-                            for a in Assign.sudo().search([
-                                ("tile_id", "=", tile.id),
-                                ("res_model", "=", s_model),
-                                ("res_id", "in", s_ids),
-                                ("active", "=", True),
-                                ("assignment_source", "=", "manual_transfer"),
-                                ("owner_id", "!=", False),
-                            ]):
-                                owner_cache[a.res_id] = f"{a.owner_id.display_name} (Transferred)"
-                        # Batch last dept chatter comment for records not yet resolved
-                        missing_ids = [i for i in s_ids if i not in owner_cache]
-                        if missing_ids and dept_map.get("partner_ids"):
-                            msgs = self.env["mail.message"].sudo().search([
-                                ("model", "=", s_model),
-                                ("res_id", "in", missing_ids),
-                                ("message_type", "in", ("comment", "email")),
-                                ("author_id", "in", list(dept_map["partner_ids"])),
-                            ], order="id desc")
-                            for m in msgs:
-                                if m.res_id not in owner_cache and m.author_id:
-                                    owner_cache[m.res_id] = f"{m.author_id.display_name} (Chatter)"
                     for rec in sample_recs:
                         if tile._row_is_done(rec, done_ids, today):
                             continue
