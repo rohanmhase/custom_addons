@@ -58,6 +58,9 @@ class WorkspaceRuleMatch(models.Model):
         if src_name == "patient.session" and ev_name == "patient.assessment":
             self._sync_rs_followup_rule(tile, patient_ids=patient_ids)
             return
+        if src_name == "patient.session" and ev_name == "patient.walking_test":
+            self._sync_rs_walking_test_rule(tile, patient_ids=patient_ids)
+            return
 
         milestones = sorted({int(x.strip()) for x in (tile.rule_milestones or "").split(",") if x.strip().isdigit()})
         if not milestones:
@@ -278,6 +281,91 @@ class WorkspaceRuleMatch(models.Model):
         self._refresh_for_patients()
 
 
+    @api.model
+    def _sync_rs_walking_test_rule(self, tile, patient_ids=None):
+        """RS Walking test follow-up: due within 2 days of first RS therapy or follow-up."""
+        params = []
+        pat_filter = ""
+        if patient_ids is not None:
+            pids = [int(i) for i in patient_ids if i]
+            if not pids:
+                return
+            pat_filter = "AND cp.id = ANY(%s)"
+            params.append(pids)
+
+        sql = f"""
+        WITH Params AS (
+            SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date AS report_date
+        ),
+        first_rs AS (
+            SELECT patient_id, MIN(dt) AS first_rs_date
+            FROM (
+                SELECT patient_id, session_date AS dt
+                FROM patient_session
+                WHERE active = TRUE AND session_date IS NOT NULL
+                UNION ALL
+                SELECT patient_id, assessment_date AS dt
+                FROM patient_assessment
+                WHERE assessment_date IS NOT NULL
+            ) t
+            GROUP BY patient_id
+        ),
+        wt AS (
+            SELECT patient_id, MAX(walking_test_date) AS last_wt_date
+            FROM patient_walking_test
+            WHERE active = TRUE AND walking_test_date IS NOT NULL
+            GROUP BY patient_id
+        )
+        SELECT cp.id AS patient_id,
+               cp.name AS patient_name,
+               COALESCE(cp.base_clinic_id, cp.clinic_id) AS clinic_id,
+               GREATEST(0, (p.report_date - (f.first_rs_date + 2)))::int AS overdue_days
+        FROM first_rs f
+        CROSS JOIN Params p
+        JOIN clinic_patient cp ON cp.id = f.patient_id AND cp.active = TRUE AND cp.patient_status = 'active'
+        LEFT JOIN wt ON wt.patient_id = f.patient_id
+        WHERE (wt.last_wt_date IS NULL OR wt.last_wt_date < f.first_rs_date)
+          {pat_filter}
+        """
+        self.env.cr.execute(sql, params)
+        rows = self.env.cr.fetchall()
+        now_dt = fields.Datetime.now()
+        desired = {}
+        for pid, p_name, cid, overdue_days in rows:
+            lbl = f"Overdue {overdue_days}d" if overdue_days > 0 else "Due (<=2d)"
+            desired[pid] = {
+                "tile_id": tile.id,
+                "res_model": "clinic.patient",
+                "res_id": pid,
+                "patient_id": pid,
+                "clinic_id": cid or False,
+                "due_milestone": overdue_days or 0,
+                "uploaded_count": 0,
+                "reached_count": 1,
+                "name": f"{p_name} ({lbl})",
+                "last_synced": now_dt,
+                "active": True,
+            }
+
+        ex_dom = [("tile_id", "=", tile.id), ("res_model", "=", "clinic.patient")]
+        if patient_ids is not None:
+            ex_dom.append(("patient_id", "in", [int(i) for i in patient_ids if i]))
+        existing_recs = self.sudo().with_context(active_test=False).search(ex_dom)
+        existing_map = {rec.res_id: rec for rec in existing_recs}
+
+        to_archive = existing_recs.browse()
+        for rid, rec in existing_map.items():
+            target = desired.pop(rid, None)
+            if target:
+                rec.write(target)
+            elif rec.active:
+                to_archive |= rec
+
+        if to_archive:
+            to_archive.write({"active": False, "due_milestone": 0, "last_synced": now_dt})
+        if desired:
+            self.sudo().create(list(desired.values()))
+
 class WorkspaceTileRuleExt(models.Model):
     _inherit = "workspace.tile"
 
@@ -421,4 +509,49 @@ class PatientAssessmentRuleHook(models.Model):
             self.env["workspace.rule.match"].sudo()._refresh_for_patients(
                 patient_ids=pids, evidence_model="patient.assessment"
             )
+        return res
+
+
+class PatientWalkingTestRuleHook(models.Model):
+    _inherit = "patient.walking_test"
+
+    def _sync_rs_walking_test(self, extra_pids=None):
+        pids = set(extra_pids or [])
+        for rec in self:
+            if rec.patient_id:
+                pids.add(rec.patient_id.id)
+        if not pids:
+            return
+        tiles = self.env["workspace.tile"].sudo().search([
+            ("code", "=", "rs_walking_test"),
+            ("active", "=", True),
+        ])
+        Match = self.env["workspace.rule.match"].sudo()
+        for tile in tiles:
+            Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        recs._sync_rs_walking_test()
+        return recs
+
+    def write(self, vals):
+        old_pids = set(self.mapped("patient_id.id"))
+        res = super().write(vals)
+        if any(k in vals for k in ("patient_id", "walking_test_date", "active")):
+            self._sync_rs_walking_test(extra_pids=old_pids)
+        return res
+
+    def unlink(self):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().unlink()
+        if pids:
+            tiles = self.env["workspace.tile"].sudo().search([
+                ("code", "=", "rs_walking_test"),
+                ("active", "=", True),
+            ])
+            Match = self.env["workspace.rule.match"].sudo()
+            for tile in tiles:
+                Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
         return res
