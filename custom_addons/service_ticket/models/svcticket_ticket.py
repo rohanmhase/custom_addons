@@ -154,6 +154,10 @@ class SvcTicket(models.Model):
     hold_reason_id = fields.Many2one("svcticket.hold.reason", tracking=True)
     hold_po_number = fields.Char(tracking=True)
     hold_cost = fields.Float("Estimated Cost", tracking=True)
+    hold_payment_type = fields.Selection([
+        ("50", "50%"),
+        ("100", "100%"),
+    ], string="Payment Type", tracking=True)
     hold_needs_po = fields.Boolean("Needs Purchase Order", tracking=True,
                                    help="Set when the technician requests a PO instead of a plain hold.")
     hold_approver_ids = fields.Many2many("svcticket.approver", "svcticket_hold_approver_rel",

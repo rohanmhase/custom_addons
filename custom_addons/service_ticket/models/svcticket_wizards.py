@@ -29,6 +29,10 @@ class SvcTicketHoldWizard(models.TransientModel):
 
     po_number = fields.Char("PO / Reference")
     estimated_cost = fields.Monetary(currency_field="currency_id")
+    payment_type = fields.Selection([
+        ("50", "50%"),
+        ("100", "100%"),
+    ], string="Payment Type")
     quotation_attachment_ids = fields.Many2many(
         "ir.attachment", string="Quotation Documents")
     currency_id = fields.Many2one(related="ticket_id.currency_id")
@@ -52,20 +56,26 @@ class SvcTicketHoldWizard(models.TransientModel):
                 [("needs_financials", "=", True)], limit=1)
             if po_reason:
                 self.reason_id = po_reason
-        elif self.reason_id and self.reason_id.needs_financials:
-            self.reason_id = False
+        else:
+            if self.reason_id and self.reason_id.needs_financials:
+                self.reason_id = False
+            self.payment_type = False
 
     def action_confirm(self):
+
         self.ensure_one()
         is_po = self.request_type == "po"
         if not is_po and not self.reason_id:
             raise UserError(_("Pick a hold reason."))
+
         if is_po and not self.approver_ids:
             raise UserError(_("A PO request needs at least one approver."))
+        if is_po and not self.payment_type:
+            raise UserError(_("Select a Payment Type for the PO request."))
         if is_po and not self.quotation_attachment_ids:
             raise UserError(_("Attach at least one quotation document to the PO request."))
 
-        ticket = self.ticket_id
+            ticket = self.ticket_id
         if is_po:
             quotation_count = len(self.quotation_attachment_ids)
             ticket._own_attachments(self.quotation_attachment_ids)
@@ -83,6 +93,7 @@ class SvcTicketHoldWizard(models.TransientModel):
             "hold_reason_id": self.reason_id.id,
             "hold_po_number": self.po_number if is_po else False,
             "hold_cost": self.estimated_cost if is_po else 0.0,
+            "hold_payment_type": self.payment_type if is_po else False,
             "hold_approver_ids": [(6, 0, self.approver_ids.ids)],
             "hold_note": self.note,
             "pre_hold_state": self.pre_hold_state or ticket.state,
@@ -186,8 +197,8 @@ class SvcTicketPaymentWizard(models.TransientModel):
     ticket_id = fields.Many2one("svcticket.ticket", required=True, readonly=True)
     amount = fields.Monetary(required=True, currency_field="currency_id")
     deduction_amount = fields.Monetary("Deduction (TDS / etc.)", currency_field="currency_id", default=0.0,
-        help="Amount deducted from the payment (e.g. TDS). The PO obligation is "
-        "settled by the gross `amount`; only the net (amount - deduction) leaves the bank.")
+                                       help="Amount deducted from the payment (e.g. TDS). The PO obligation is "
+                                            "settled by the gross `amount`; only the net (amount - deduction) leaves the bank.")
     currency_id = fields.Many2one(related="ticket_id.currency_id")
     amount_due = fields.Monetary(related="ticket_id.amount_due")
     po_id = fields.Many2one("svcticket.po", "Against PO",
@@ -326,7 +337,7 @@ class SvcTicketAddedForPaymentWizard(models.TransientModel):
                           note=_("Accounts team picked it up"))
         ticket._mail_added_for_payment()
         ticket.message_post(body=_("Added for payment by %s. Proof attached.")
-                            % self.env.user.name)
+                                 % self.env.user.name)
         return {"type": "ir.actions.act_window_close"}
 
 
@@ -363,7 +374,7 @@ class SvcTicketBalanceWaiveWizard(models.TransientModel):
         ticket.write({"amount_waived": ticket.amount_waived + self.waive_amount})
         ticket._log_event("balance_waived", note=self.reason)
         ticket.message_post(body=_("Balance waived: %(amount).2f. Reason: %(reason)s")
-                            % {"amount": self.waive_amount, "reason": self.reason})
+                                 % {"amount": self.waive_amount, "reason": self.reason})
         # if balance is now zero, ticket belongs back with facility to resolve
         if ticket.amount_due <= 0:
             facility = ticket.team_id or ticket.env["svcticket.team"].search(

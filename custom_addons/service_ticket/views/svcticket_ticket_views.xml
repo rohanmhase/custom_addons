@@ -148,6 +148,8 @@
                                     <field name="hold_reason_id" readonly="1"/>
                                     <field name="hold_po_number" readonly="1"/>
                                     <field name="hold_cost" readonly="1"/>
+                                    <field name="hold_payment_type" readonly="1"
+                                           invisible="not hold_needs_po"/>
                                     <field name="hold_approver_ids" widget="many2many_tags" readonly="1"/>
                                     <field name="hold_needs_po" readonly="1"/>
                                 </group>
