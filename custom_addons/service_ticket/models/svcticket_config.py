@@ -27,6 +27,13 @@ class SvcTicketLocation(models.Model):
         "res.users", "svcticket_location_user_rel", "location_id", "user_id",
         string="Clinic Contacts",
         help="These users can see and follow every ticket raised at this location.")
+    region_ids = fields.Many2many(
+        "svcticket.region",
+        "svcticket_region_location_rel",
+        "location_id",
+        "region_id",
+        string="Regions",
+    )
     active = fields.Boolean(default=True)
 
     _sql_constraints = [
@@ -68,7 +75,10 @@ class SvcTicketLocation(models.Model):
                             ("stock.warehouse", "warehouse"),
                             ("res.company", "office")):
             total += self._sync_from(model, kind)
-        _logger.info("Service Ticket: %s locations synced", total)
+
+        # Sync regions after clinics so their svcticket.location records exist.
+        total += self.env["svcticket.region"].sync_from_clinic_regions()
+        _logger.info("Service Ticket: %s locations/regions synced", total)
         return total
 
     def action_sync_now(self):
@@ -79,6 +89,87 @@ class SvcTicketLocation(models.Model):
                        "message": _("%s location(s) synced.") % count},
         }
 
+class SvcTicketRegion(models.Model):
+    _name = "svcticket.region"
+    _description = "Service Region"
+    _order = "name"
+
+    name = fields.Char(required=True, index=True)
+    source_model = fields.Char(readonly=True, index=True)
+    source_id = fields.Integer(readonly=True, index=True)
+    location_ids = fields.Many2many(
+        "svcticket.location",
+        "svcticket_region_location_rel",
+        "region_id",
+        "location_id",
+        string="Clinics / Locations",
+    )
+    active = fields.Boolean(default=True)
+
+    _sql_constraints = [
+        ("source_uniq", "unique(source_model, source_id)",
+         "This source region is already linked."),
+    ]
+
+    @api.model
+    def sync_from_clinic_regions(self):
+        Region = self.sudo()
+        Location = self.env["svcticket.location"].sudo()
+
+        # Odoo model name is usually clinic.region; allow clinic_region too.
+        region_model = next(
+            (name for name in ("clinic.region", "clinic_region")
+             if name in self.env),
+            False,
+        )
+        clinic_model = next(
+            (name for name in ("clinic.clinic", "clinic_clinic")
+             if name in self.env),
+            False,
+        )
+        if not region_model or not clinic_model:
+            _logger.warning(
+                "Service Ticket region sync skipped: clinic region or clinic "
+                "model is not installed."
+            )
+            return 0
+
+        source_regions = self.env[region_model].sudo().search([])
+        existing = {
+            (rec.source_model, rec.source_id): rec
+            for rec in Region.search([("source_model", "=", region_model)])
+        }
+        changed = 0
+
+        for source_region in source_regions:
+            region = existing.get((region_model, source_region.id))
+            if not region:
+                region = Region.create({
+                    "name": source_region.display_name,
+                    "source_model": region_model,
+                    "source_id": source_region.id,
+                    "active": getattr(source_region, "active", True),
+                })
+                changed += 1
+            elif region.name != source_region.display_name:
+                region.name = source_region.display_name
+
+            # clinic.clinic.region_id supplies the source clinic membership.
+            clinics = self.env[clinic_model].sudo().search([
+                ("region_id", "=", source_region.id),
+            ])
+            locations = Location.search([
+                ("source_model", "=", clinic_model),
+                ("source_id", "in", clinics.ids),
+            ])
+            # Add source clinics without wiping locations manually added in
+            # the Region form.
+            if locations:
+                region.write({
+                    "location_ids": [(4, location.id) for location in locations]
+                })
+
+        return changed
 
 class SvcTicketCategory(models.Model):
     _name = "svcticket.category"

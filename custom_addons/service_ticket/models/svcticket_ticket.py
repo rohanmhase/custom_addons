@@ -41,8 +41,19 @@ class SvcTicket(models.Model):
     color = fields.Integer(compute="_compute_color")
     active = fields.Boolean("Active", default=True)
 
+    # Keep location_id as the primary location for compatibility.
     location_id = fields.Many2one("svcticket.location", required=True, tracking=True,
                                   index=True, ondelete="restrict")
+    region_id = fields.Many2one(
+        "svcticket.region", string="Region", ondelete="set null")
+    location_ids = fields.Many2many(
+        "svcticket.location",
+        "svcticket_ticket_location_rel",
+        "ticket_id",
+        "location_id",
+        string="All Locations",
+        tracking=True,
+    )
     category_id = fields.Many2one("svcticket.category", required=True, tracking=True,
                                   domain="[('parent_id','=',False)]", ondelete="restrict")
     subcategory_id = fields.Many2one("svcticket.category", tracking=True, ondelete="restrict",
@@ -123,8 +134,8 @@ class SvcTicket(models.Model):
     assignee_ids = fields.Many2many("res.users", "svcticket_ticket_assignee_rel",
                                     "ticket_id", "user_id", tracking=True)
     is_duplicate = fields.Boolean("Marked as Duplicate", readonly=True, copy=False,
-        help="Marked by the category approver when this ticket is a duplicate of "
-             "another ticket - kept so the audit trail is not erased.")
+                                  help="Marked by the category approver when this ticket is a duplicate of "
+                                       "another ticket - kept so the audit trail is not erased.")
     duplicate_of = fields.Many2one("svcticket.ticket", "Duplicate Of", readonly=True,
                                    copy=False, ondelete="set null")
     can_mark_duplicate = fields.Boolean(compute="_compute_can_mark_duplicate")
@@ -182,9 +193,9 @@ class SvcTicket(models.Model):
     amount_total = fields.Monetary(compute="_compute_amounts", store=True)
     amount_paid = fields.Monetary(compute="_compute_amounts", store=True)
     amount_waived = fields.Monetary("Amount Waived / Written Off", default=0.0,
-        help="Balance written off when the ticket is closed without full payment. "
-             "Amount due = approved PO minus payments minus the waived amount, "
-             "so an audit can see PO 10,000 / paid 9,000 / waived 1,000 / due 0.")
+                                    help="Balance written off when the ticket is closed without full payment. "
+                                         "Amount due = approved PO minus payments minus the waived amount, "
+                                         "so an audit can see PO 10,000 / paid 9,000 / waived 1,000 / due 0.")
     amount_due = fields.Monetary(compute="_compute_amounts", store=True)
     currency_id = fields.Many2one("res.currency", default=lambda self: self.env.company.currency_id)
     invoice_number = fields.Char("Tax Invoice #")
@@ -207,6 +218,7 @@ class SvcTicket(models.Model):
                     lambda photo: photo.kind == "invoice" and photo.is_current
                 )
             )
+
     # ------------------------------------------------------------ closing
     resolution_notes = fields.Text()
     draft_message = fields.Html("Quick Message", sanitize=True)
@@ -300,6 +312,7 @@ class SvcTicket(models.Model):
                 rec.state == "pending_approval"
                 and user in rec.current_approver_ids.mapped("user_id")
             )
+
     @api.depends_context("uid")
     def _compute_can_mark_duplicate(self):
         """Only the approver(s) on the ticket's sub-category (falling back to the
@@ -434,6 +447,21 @@ class SvcTicket(models.Model):
         if self.subcategory_id.default_priority_id:
             self.priority_id = self.subcategory_id.default_priority_id
 
+    @api.onchange("region_id")
+    def _onchange_region_id(self):
+        for ticket in self:
+            if ticket.region_id:
+                # Region locations are preselected; moderators can add more.
+                ticket.location_ids = ticket.region_id.location_ids
+                if ticket.location_ids and ticket.location_id not in ticket.location_ids:
+                    ticket.location_id = ticket.location_ids[0]
+
+    @api.onchange("location_ids")
+    def _onchange_location_ids(self):
+        for ticket in self:
+            if ticket.location_ids and ticket.location_id not in ticket.location_ids:
+                ticket.location_id = ticket.location_ids[0]
+
     @api.constrains("other_issue_text", "category_id", "subcategory_id")
     def _check_other_text(self):
         for rec in self:
@@ -451,13 +479,33 @@ class SvcTicket(models.Model):
                 cat = self.env["svcticket.category"].browse(vals.get("category_id")).exists()
                 sub = self.env["svcticket.category"].browse(vals.get("subcategory_id")).exists()
                 vals["priority_id"] = (
-                    (sub.default_priority_id or cat.default_priority_id).id
-                    or self._fallback_priority().id
+                        (sub.default_priority_id or cat.default_priority_id).id
+                        or self._fallback_priority().id
                 )
         tickets = super().create(vals_list)
+
+        can_select_multiple = self.env.user.has_group(
+            "service_ticket.group_moderator"
+        )
+        for ticket in tickets:
+            if can_select_multiple:
+                selected = ticket.location_ids | ticket.location_id
+                if ticket.region_id:
+                    selected |= ticket.region_id.location_ids
+                ticket.location_ids = [(6, 0, selected.ids)]
+            else:
+                # Regular users submit one location only.
+                ticket.region_id = False
+                ticket.location_ids = [(6, 0, ticket.location_id.ids)]
+
         tickets._check_photos("intake")
         for ticket in tickets:
             ticket._auto_assign_team()
+            if not ticket.team_id:
+                raise UserError(_(
+                    "The selected locations do not share one Home Facility Team. "
+                    "Choose locations served by the same Home Facility Team."
+                ))
             if not ticket.current_team_id:
                 # holder = home team, so "Home Team" and "Holder Team" always
                 # agree when the ticket is raised
@@ -547,7 +595,7 @@ class SvcTicket(models.Model):
                         "The Issue section of %s is fixed: the category and the "
                         "priority cannot be changed after the ticket is raised. "
                         "Ask a Service Ticket manager if the wrong one was picked.")
-                        % ticket.name)
+                                    % ticket.name)
         assignees_before = {}
         if "assignee_ids" in vals:
             assignees_before = {
@@ -600,11 +648,11 @@ class SvcTicket(models.Model):
             ticket.message_post(body=_(
                 "Category / priority set to <b>%s</b> / <b>%s</b> by %s. "
                 "The SLA clock restarted on %s (deadline %s).") % (
-                (ticket.subcategory_id or ticket.category_id).display_name,
-                ticket.priority_id.display_name or "-",
-                self.env.user.name,
-                stage.name if stage else _("the first stage"),
-                fields.Datetime.to_string(ticket.sla_deadline) or _("paused")))
+                                         (ticket.subcategory_id or ticket.category_id).display_name,
+                                         ticket.priority_id.display_name or "-",
+                                         self.env.user.name,
+                                         stage.name if stage else _("the first stage"),
+                                         fields.Datetime.to_string(ticket.sla_deadline) or _("paused")))
 
     @api.model
     def _fallback_priority(self):
@@ -613,33 +661,41 @@ class SvcTicket(models.Model):
                 or Priority.search([], order="sequence", limit=1))
 
     def _auto_assign_team(self):
-        """Every ticket starts at a FACILITY team - that team is both the home
-        team and the first holder. PO / accounts teams are reached by routing
-        later, never by assigning them here (that is how a ticket ended up with
-        "Home Team: Account Team" while the facility team was holding it)."""
+        """Assign one facility team that serves every selected location."""
         self.ensure_one()
         if self.team_id:
             return
-        Team = self.env["svcticket.team"]
-        cat = self._config_category()
-        facility_match = Team.browse()
-        facility_any = Team.browse()
-        other_match = Team.browse()
-        for team in Team.search([("active", "=", True)]):
-            if team.location_ids and self.location_id not in team.location_ids:
+
+        selected_locations = self.location_ids or self.location_id
+        category = self._config_category()
+        facility_match = self.env["svcticket.team"].browse()
+        facility_any = self.env["svcticket.team"].browse()
+
+        for team in self.env["svcticket.team"].search([
+            ("active", "=", True),
+            ("team_type", "=", "facility"),
+        ]):
+            # An unconfigured location scope means the team serves all locations.
+            if team.location_ids and any(
+                    location not in team.location_ids
+                    for location in selected_locations
+            ):
                 continue
-            parent = cat.parent_id
-            matches = (cat in team.subcategory_ids
-                       or cat in team.category_ids
-                       or (parent and parent in team.category_ids))
-            if team.team_type == "facility":
-                if matches and not facility_match:
-                    facility_match = team
-                if not facility_any:
-                    facility_any = team
-            elif matches and not other_match:
-                other_match = team
-        self.team_id = facility_match or facility_any or other_match
+
+            parent = category.parent_id
+            matches_category = (
+                    category in team.subcategory_ids
+                    or category in team.category_ids
+                    or (parent and parent in team.category_ids)
+            )
+
+            if matches_category and not facility_match:
+                facility_match = team
+            if not facility_any:
+                facility_any = team
+
+        # Do not fall back to a team that fails the all-locations check.
+        self.team_id = facility_match or facility_any
 
     # ============================================================ messaging
     # ========================================================== S3 archival
@@ -669,6 +725,19 @@ class SvcTicket(models.Model):
         existing database would keep its unreadable attachments forever.)
         """
         res = super()._auto_init()
+
+        # Add each legacy primary location to the new M2M without changing
+        # or deleting any existing location_id value.
+        if (table_exists(self.env.cr, "svcticket_ticket")
+                and table_exists(self.env.cr, "svcticket_ticket_location_rel")):
+            self.env.cr.execute("""
+                INSERT INTO svcticket_ticket_location_rel (ticket_id, location_id)
+                SELECT id, location_id
+                  FROM svcticket_ticket
+                 WHERE location_id IS NOT NULL
+                ON CONFLICT DO NOTHING
+            """)
+
         ICP = self.env["ir.config_parameter"].sudo()
         marker = "svcticket.attachment_repair_v2"
         # on a fresh install our own tables may not exist yet - skip silently
@@ -679,7 +748,7 @@ class SvcTicket(models.Model):
                 with self.env.cr.savepoint():
                     self._repair_attachment_links()
                     ICP.set_param(marker, "1")
-            except Exception:                 # never block an install/upgrade
+            except Exception:  # never block an install/upgrade
                 _logger.exception("attachment repair failed")
         return res
 
@@ -747,10 +816,10 @@ class SvcTicket(models.Model):
             intro = _("You hold %d open ticket%s (%s).") % (
                 len(tickets), "s" if len(tickets) > 1 else "", summary)
             body = (
-                "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
-                "<h3 style='margin:0 0 6px'>Daily digest - %s</h3>"
-                "<p style='margin:0 0 8px'>%s</p>"
-                % (fields.Date.context_today(self), intro))
+                    "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
+                    "<h3 style='margin:0 0 6px'>Daily digest - %s</h3>"
+                    "<p style='margin:0 0 8px'>%s</p>"
+                    % (fields.Date.context_today(self), intro))
             if rows:
                 cells = "".join(
                     "<tr><td style='padding:6px 10px;border:1px solid #e3e3e3'>%s</td>"
@@ -823,10 +892,10 @@ class SvcTicketInvoiceRecord(models.Model):
         self.ticket_id.message_post(body=_(
             "Invoice %(number)s (%(file)s) accepted by %(user)s."
         ) % {
-            "number": self.invoice_number,
-            "file": self.s3_filename,
-            "user": self.env.user.name,
-        })
+                                             "number": self.invoice_number,
+                                             "file": self.s3_filename,
+                                             "user": self.env.user.name,
+                                         })
         return True
 
     def action_reject(self):
@@ -870,9 +939,8 @@ class SvcTicketCloudPhoto(models.Model):
             "url": "/svcticket/document/%s/preview" % self.id,
             "target": "new",
         }
+
     is_current = fields.Boolean("Current", default=True, index=True)
-
-
 
     def action_download(self):
         self.ensure_one()
