@@ -256,8 +256,12 @@ class SvcTicketFlow(models.Model):
                 raise UserError(_("Only new tickets can be accepted."))
             if not manager and not ticket.can_act:
                 raise UserError(_("You do not hold ticket %s.") % ticket.name)
-            ticket.write({"assignee_ids": [(4, self.env.uid)],
-                          "acknowledged_at": fields.Datetime.now()})
+            ticket.with_context(
+                svcticket_skip_assignee_notification=True
+            ).write({
+                "assignee_ids": [(4, self.env.uid)],
+                "acknowledged_at": fields.Datetime.now(),
+            })
             ticket._set_state("acknowledged", note=_("Accepted"))
             ticket._advance_to_fix_clock()
         return True

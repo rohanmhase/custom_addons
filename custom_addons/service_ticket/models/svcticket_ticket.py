@@ -531,7 +531,26 @@ class SvcTicket(models.Model):
                         "priority cannot be changed after the ticket is raised. "
                         "Ask a Service Ticket manager if the wrong one was picked.")
                         % ticket.name)
+        assignees_before = {}
+        if "assignee_ids" in vals:
+            assignees_before = {
+                ticket.id: set(ticket.assignee_ids.ids)
+                for ticket in self
+            }
+
         res = super().write(vals)
+
+        if ("assignee_ids" in vals
+                and not self.env.context.get("svcticket_skip_assignee_notification")):
+            for ticket in self:
+                added_user_ids = (
+                        set(ticket.assignee_ids.ids)
+                        - assignees_before.get(ticket.id, set())
+                )
+                if added_user_ids:
+                    ticket._mail_assigned(
+                        self.env["res.users"].browse(list(added_user_ids))
+                    )
         if "resolution_photo_ids" in vals:
             for ticket in self:
                 ticket._own_attachments(ticket.resolution_photo_ids)

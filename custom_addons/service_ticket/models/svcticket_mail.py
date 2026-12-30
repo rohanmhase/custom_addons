@@ -191,6 +191,23 @@ class SvcTicketMail(models.Model):
              (_("Priority"), self.priority_id.name),
              (_("You must finish by"), self._ist(self.sla_deadline)),
              (_("Reported by"), self.reporter_id.name)])
+    # Assignee added -> only the newly added assignee(s)
+    def _mail_assigned(self, users):
+        self.ensure_one()
+        partners = users.mapped("partner_id").filtered(lambda partner: partner.email)
+        if not partners:
+            return False
+        return self._notify_mail(
+            partners,
+            _("You were assigned to ticket %s") % self.name,
+            _("You have been added as an assignee on this ticket."),
+            [
+                (_("Ticket"), self.name),
+                (_("Location"), self.location_id.name),
+                (_("Category"), (self.subcategory_id or self.category_id).display_name),
+                (_("Assigned by"), self.env.user.name),
+            ],
+        )
 
     # 2. genuine check needed -> only the approvers configured on that category
     def _mail_genuine_check(self):
