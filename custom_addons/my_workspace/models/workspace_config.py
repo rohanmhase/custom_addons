@@ -194,21 +194,29 @@ class WorkspaceTile(models.Model):
             subtree_ids = Node.get_visible_subtree_ids(False)
         subtree_nodes = Node.browse(subtree_ids)
 
-        clinic_codes = [c.strip() for c in subtree_nodes.mapped("clinic_code") if c and c.strip()]
+        clinic_codes = []
+        for raw in subtree_nodes.mapped("clinic_code"):
+            if raw:
+                clinic_codes.extend([x.strip() for x in raw.split(",") if x.strip()])
+        clinic_codes = list(dict.fromkeys(clinic_codes))
+        user_clinic_ids = set()
+        if "clinic_ids" in self.env["res.users"]._fields:
+            user_clinic_ids = set(subtree_nodes.mapped("user_id.clinic_ids").ids)
         clinic_ids = []
         Clinic = self.env.get("clinic.clinic")
         if Clinic is not None:
-            if is_admin and not preview_node and not clinic_codes:
+            if is_admin and not preview_node and not clinic_codes and not user_clinic_ids:
                 clinic_ids = Clinic.sudo().search([]).ids
-            elif preview_node and not clinic_codes:
-                # Higher tiers without a single clinic_code see all clinics under them (or all if top tier)
+            elif preview_node and not clinic_codes and not user_clinic_ids:
                 clinic_ids = Clinic.sudo().search([]).ids
-            elif clinic_codes:
-                # Match by clinic code/name without hardcoding a custom field on clinic.clinic
-                domain = ["|", ("name", "in", clinic_codes), ("display_name", "in", clinic_codes)]
-                if "code" in Clinic._fields:
-                    domain = ["|", ("code", "in", clinic_codes)] + domain
-                clinic_ids = Clinic.sudo().search(domain).ids
+            else:
+                found_ids = set(user_clinic_ids)
+                if clinic_codes:
+                    domain = [("name", "in", clinic_codes)]
+                    if "code" in Clinic._fields:
+                        domain = ["|", ("code", "in", clinic_codes)] + domain
+                    found_ids.update(Clinic.sudo().search(domain).ids)
+                clinic_ids = sorted(found_ids)
 
         departments = Dept.search([("active", "=", True)])
         active_dept = (
@@ -720,11 +728,23 @@ class WorkspaceTile(models.Model):
                     u = log[user_f]
                     return u, f"{u.display_name} (Last touch)", "last_touch"
 
-        # 2. Last chatter comment by someone in this department
+        # 2. Last chatter comment or write_uid on target (or underlying source for rule matches)
+        target_model = rec._name
+        target_id = rec.id
+        if rec._name == "workspace.rule.match" and rec.res_model and rec.res_id:
+            target_model = rec.res_model
+            target_id = rec.res_id
+            Src = self.env.get(target_model)
+            if Src is not None and user_ids:
+                src_rec = Src.sudo().browse(target_id).exists()
+                if src_rec and "write_uid" in src_rec._fields and src_rec.write_uid.id in user_ids:
+                    u = src_rec.write_uid
+                    return u, f"{u.display_name} (Last touch)", "last_touch"
+
         if partner_ids:
             msg = self.env["mail.message"].sudo().search([
-                ("model", "=", rec._name),
-                ("res_id", "=", rec.id),
+                ("model", "=", target_model),
+                ("res_id", "=", target_id),
                 ("message_type", "in", ("comment", "email")),
                 ("author_id", "in", list(partner_ids)),
             ], order="id desc", limit=1)
@@ -733,11 +753,22 @@ class WorkspaceTile(models.Model):
                 if u:
                     return u, f"{u.display_name} (Chatter)", "chatter"
 
-        # 3. Clinic org-node default owner for this department
+        if user_ids and "write_uid" in rec._fields and rec.write_uid.id in user_ids:
+            u = rec.write_uid
+            return u, f"{u.display_name} (Last touch)", "last_touch"
+
+        # 3. Clinic org-node default owner (supports comma-separated clinic_code and res.users.clinic_ids)
         if clinic_name:
-            node = dept_map["nodes"].filtered(lambda n: n.clinic_code == clinic_name)[:1]
-            if node and node.user_id:
-                return node.user_id, f"{node.user_id.name} ({node.role_level.upper()})", "org_default"
+            rec_clinic = rec.clinic_id if ("clinic_id" in rec._fields and rec.clinic_id) else (
+                rec.base_clinic_id if ("base_clinic_id" in rec._fields and rec.base_clinic_id) else False
+            )
+            rec_cid = rec_clinic.id if rec_clinic else False
+            for node in dept_map["nodes"]:
+                if not node.user_id:
+                    continue
+                codes = [x.strip() for x in (node.clinic_code or "").split(",") if x.strip()]
+                if (clinic_name in codes) or (rec_cid and "clinic_ids" in node.user_id._fields and rec_cid in node.user_id.clinic_ids.ids):
+                    return node.user_id, f"{node.user_id.name} ({node.role_level.upper()})", "org_default"
 
         return self.env["res.users"], "Unassigned", "org_default"
 
