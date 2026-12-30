@@ -41,7 +41,7 @@ class ApprovalController(http.Controller):
         record = request.env["svcticket.approval.token"].sudo()._find(token)
         if not record:
             return request.make_response(_page("Invalid link", "<h2>Link not found</h2>"
-                                                          "<p>Ask the PO team to resend it.</p>"),
+                                                               "<p>Ask the PO team to resend it.</p>"),
                                          headers=[("Content-Type", "text/html")])
         if not record._valid():
             return request.make_response(_page(
@@ -100,13 +100,13 @@ class ApprovalController(http.Controller):
                 % (po.name, po.ticket_id.name))
         return request.make_response(_page("Reject PO", body),
                                      headers=[("Content-Type", "text/html")])
+
     @http.route("/svcticket/document/<int:photo_id>/download", type="http",
                 auth="user", methods=["GET"], website=False)
     def download_document(self, photo_id, **kw):
         photo = request.env["svcticket.cloud.photo"].browse(photo_id).exists()
         if not photo:
             return request.not_found()
-
         photo.check_access_rights("read")
         photo.check_access_rule("read")
         photo.ticket_id.check_access_rights("read")
@@ -120,7 +120,7 @@ class ApprovalController(http.Controller):
         if not cfg:
             return request.not_found()
 
-        key = photo.object_key
+        key = getattr(photo, "object_key", False)
         if not key and photo.url:
             key = unquote(urlparse(photo.url).path.lstrip("/"))
         if not key:
@@ -139,6 +139,48 @@ class ApprovalController(http.Controller):
             ("Content-Type", s3_object.get("ContentType") or
              "application/octet-stream"),
             ("Content-Disposition", 'attachment; filename="%s"' % filename),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Cache-Control", "private, no-store"),
+        ])
+
+    @http.route("/svcticket/document/<int:photo_id>/preview", type="http",
+                auth="user", methods=["GET"], website=False)
+
+    def preview_document(self, photo_id, **kw):
+        photo = request.env["svcticket.cloud.photo"].browse(photo_id).exists()
+        if not photo:
+            return request.not_found()
+
+        photo.check_access_rights("read")
+        photo.check_access_rule("read")
+        photo.ticket_id.check_access_rights("read")
+        photo.ticket_id.check_access_rule("read")
+
+        from urllib.parse import unquote, urlparse
+        from werkzeug.utils import secure_filename
+        from ..models.s3_storage import get_config, _client
+
+        cfg = get_config(request.env)
+        if not cfg or not photo.url:
+            return request.not_found()
+
+        key = unquote(urlparse(photo.url).path.lstrip("/"))
+        if not key:
+            return request.not_found()
+
+        try:
+            s3_object = _client(cfg).get_object(
+                Bucket=cfg["bucket"], Key=key)
+            content = s3_object["Body"].read()
+        except Exception:
+            _logger.exception("S3 preview failed for cloud photo %s", photo.id)
+            return request.not_found()
+
+        filename = secure_filename(photo.filename or "document") or "document"
+        return request.make_response(content, headers=[
+            ("Content-Type", s3_object.get("ContentType") or
+             "application/octet-stream"),
+            ("Content-Disposition", 'inline; filename="%s"' % filename),
             ("X-Content-Type-Options", "nosniff"),
             ("Cache-Control", "private, no-store"),
         ])

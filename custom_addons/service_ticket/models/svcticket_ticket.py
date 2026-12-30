@@ -818,6 +818,14 @@ class SvcTicketCloudPhoto(models.Model):
     ], required=True, default="intake")
     filename = fields.Char(required=True)
     url = fields.Char("S3 URL", required=True)
+
+    def action_preview(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_url",
+            "url": "/svcticket/document/%s/preview" % self.id,
+            "target": "new",
+        }
     is_current = fields.Boolean("Current", default=True, index=True)
 
 

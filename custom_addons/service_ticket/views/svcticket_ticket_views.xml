@@ -135,6 +135,8 @@
                                     <field name="filename"/>
                                     <button name="action_download" type="object"
                                             string="Download" class="btn-link"/>
+                                    <button name="action_preview" type="object"
+                                            string="Preview" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
