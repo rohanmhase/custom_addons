@@ -763,8 +763,9 @@ class WorkspaceTile(models.Model):
                 rec.base_clinic_id if ("base_clinic_id" in rec._fields and rec.base_clinic_id) else False
             )
             rec_cid = rec_clinic.id if rec_clinic else False
+            _LEADER_ROLES = {"head", "dh", "rm", "cm", "gm"}
             for node in dept_map["nodes"]:
-                if not node.user_id:
+                if not node.user_id or node.role_level in _LEADER_ROLES:
                     continue
                 codes = [x.strip() for x in (node.clinic_code or "").split(",") if x.strip()]
                 if (clinic_name in codes) or (rec_cid and "clinic_ids" in node.user_id._fields and rec_cid in node.user_id.clinic_ids.ids):
