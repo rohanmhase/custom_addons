@@ -889,7 +889,16 @@ class WorkspaceTile(models.Model):
             cl_overdue = 0
             # PHASE 31: ZERO FALLBACK OWNER
             cl_owners = {}
-            _cl_node = dept_map["nodes"].filtered(lambda n: n.clinic_code == cl.name)[:1] if dept_map.get("nodes") else False
+            _cl_node = (
+                dept_map["nodes"].filtered(
+                    lambda n: (
+                        cl.name in [x.strip() for x in (n.clinic_code or "").split(",") if x.strip()]
+                        or (n.user_id and "clinic_ids" in n.user_id._fields and cl.id in n.user_id.clinic_ids.ids)
+                    )
+                )[:1]
+                if dept_map.get("nodes")
+                else False
+            )
             clinic_fallback_owner = (
                 (_cl_node.user_id.display_name if _cl_node.user_id else _cl_node.name)
                 if _cl_node
