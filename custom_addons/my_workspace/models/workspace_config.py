@@ -786,13 +786,11 @@ class WorkspaceTile(models.Model):
                 continue
             g_dom = self._apply_clinic_domain(Model, tile._eval_domain(tile.domain, clinic_ids), clinic_ids)
             g_dom = self._apply_patient_status_domain(Model, g_dom, patient_status)
-            tot_rows = Model.read_group(g_dom, [f"{cf}:count"], [cf], lazy=False)
-            tot_map = {r[cf][0]: r.get("__count", r.get(f"{cf}_count", 0)) for r in tot_rows if r.get(cf)}
+            tot_map = {rec.id: cnt for rec, cnt in Model._read_group(g_dom, [cf], ["__count"]) if rec}
             done_map = {}
             if tot_map and tile.auto_done_domain:
                 d_dom = g_dom + tile._eval_domain(tile.auto_done_domain, clinic_ids)
-                d_rows = Model.read_group(d_dom, [f"{cf}:count"], [cf], lazy=False)
-                done_map = {r[cf][0]: r.get("__count", r.get(f"{cf}_count", 0)) for r in d_rows if r.get(cf)}
+                done_map = {rec.id: cnt for rec, cnt in Model._read_group(d_dom, [cf], ["__count"]) if rec}
             counts_by_tile[tile.id] = {"total": tot_map, "done": done_map}
 
         dept_map = self._get_dept_user_map(dept.id if dept else False)
