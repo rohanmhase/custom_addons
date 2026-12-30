@@ -75,7 +75,7 @@ class SvcTicketHoldWizard(models.TransientModel):
         if is_po and not self.quotation_attachment_ids:
             raise UserError(_("Attach at least one quotation document to the PO request."))
 
-            ticket = self.ticket_id
+        ticket = self.ticket_id
         if is_po:
             quotation_count = len(self.quotation_attachment_ids)
             ticket._own_attachments(self.quotation_attachment_ids)

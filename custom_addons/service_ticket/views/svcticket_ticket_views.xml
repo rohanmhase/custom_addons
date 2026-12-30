@@ -297,6 +297,8 @@
                             </div>
                             <group>
                                 <group>
+                                    <field name="hold_payment_type" readonly="1"
+                                           invisible="not hold_payment_type"/>
                                     <field name="amount_total" readonly="1"/>
                                     <field name="amount_paid" readonly="1"/>
                                     <field name="amount_due" readonly="1"/>
