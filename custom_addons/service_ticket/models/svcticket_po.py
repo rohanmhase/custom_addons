@@ -126,18 +126,29 @@ class SvcTicketPo(models.Model):
                                          attachment_ids=self.attachment_ids.ids)
             ticket.sudo().message_post(
                 body=_("PO <b>%s</b> sent to <b>%s</b> for approval.")
-                % (self.name, approver.display_name),
+                     % (self.name, approver.display_name),
                 subtype_xmlid="mail.mt_note", message_type="comment")
-        return True
+            ticket._mail_po_approval_fyi(
+                self, attachment_ids=self.attachment_ids.ids)
+            return True
+
+        def _create_token(self, approver):
+
+            """One single-use link per approver record (-> its user).
+
+            No clock-based expiry: the link lives as long as the ticket is still
+            waiting for a decision. It dies the moment the PO is approved/rejected
+            (or the ticket moves on), see svcticket.approval.token._valid().
+            Uses sudo so the PO team can create tokens when sending for approval.
+            """
+        return self.env["svcticket.approval.token"].sudo().create({
+            "po_id": self.id,
+            "user_id": approver.user_id.id,
+            "token": secrets.token_urlsafe(32),
+        })
 
     def _create_token(self, approver):
-        """One single-use link per approver record (-> its user).
-
-        No clock-based expiry: the link lives as long as the ticket is still
-        waiting for a decision. It dies the moment the PO is approved/rejected
-        (or the ticket moves on), see svcticket.approval.token._valid().
-        Uses sudo so the PO team can create tokens when sending for approval.
-        """
+        """Create a single-use approval link bound to this PO and approver."""
         return self.env["svcticket.approval.token"].sudo().create({
             "po_id": self.id,
             "user_id": approver.user_id.id,

@@ -9,9 +9,11 @@
             <form string="Service Ticket" class="o_svcticket_form">
                 <header>
                     <button name="action_approve_ticket" type="object" string="Approve Ticket"
-                            class="oe_highlight" invisible="state != 'pending_approval'"/>
+                            class="oe_highlight"
+                            invisible="state != 'pending_approval' or not can_approve_ticket"/>
                     <button name="action_reject_ticket" type="object" string="Reject Ticket"
-                            class="btn-danger" invisible="state != 'pending_approval'"/>
+                            class="btn-danger"
+                            invisible="state != 'pending_approval' or not can_approve_ticket"/>
                     <button name="action_accept" type="object" string="Accept" class="oe_highlight"
                             invisible="state != 'new' or not can_act"/>
                     <button name="action_start_work" type="object" string="Start Work" class="oe_highlight"
@@ -57,6 +59,7 @@
                             <!-- the Issue section is a record of what was reported:
                                  it is read-only from the moment the ticket is raised -->
                             <field name="location_id" options="{'no_create': True}" readonly="1"/>
+                            <field name="location_ids" widget="many2many_tags" readonly="1"/>
                             <field name="can_set_category" invisible="1"/>
                             <field name="category_id" options="{'no_create': True}"
                                    readonly="not can_set_category"
@@ -77,6 +80,7 @@
                                    groups="!service_ticket.group_manager"/>
                             <field name="current_owner_type" invisible="1"/>
                             <field name="can_act" invisible="1"/>
+                            <field name="can_approve_ticket" invisible="1"/>
                             <field name="can_vet_hold" invisible="1"/>
                             <field name="can_mark_duplicate" invisible="1"/>
                             <field name="is_duplicate" invisible="1"/>
@@ -135,6 +139,8 @@
                                     <field name="filename"/>
                                     <button name="action_download" type="object"
                                             string="Download" class="btn-link"/>
+                                    <button name="action_preview" type="object"
+                                            string="Preview" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
@@ -146,6 +152,10 @@
                                     <field name="hold_reason_id" readonly="1"/>
                                     <field name="hold_po_number" readonly="1"/>
                                     <field name="hold_cost" readonly="1"/>
+                                    <field name="hold_payment_type" readonly="1"
+                                           invisible="not hold_needs_po"/>
+                                    <field name="hold_urgent_order" readonly="1"
+                                           invisible="not hold_needs_po"/>
                                     <field name="hold_approver_ids" widget="many2many_tags" readonly="1"/>
                                     <field name="hold_needs_po" readonly="1"/>
                                 </group>
@@ -163,7 +173,7 @@
                                 <field name="can_submit_invoice" invisible="1"/>
                                 <button name="action_submit_invoice" type="object"
                                         string="Submit Tax Invoice" class="btn-primary"
-                                        invisible="state not in ('new', 'acknowledged', 'in_progress', 'hold_requested', 'on_hold', 'po_pending', 'payment_pending') or amount_total == 0 or not can_submit_invoice"/>
+                                        invisible="state not in ('new', 'acknowledged', 'in_progress', 'hold_requested', 'on_hold', 'po_pending', 'payment_pending') or amount_total &lt;= 0 or not can_submit_invoice"/>
                                 <span class="text-muted ms-2"
                                       invisible="state not in ('acknowledged', 'in_progress') or amount_total != 0">
                                     An approved PO is needed before an invoice can be submitted.
@@ -240,12 +250,12 @@
                                         invisible="state not in ('po_pending',)"/>
                                 <button name="action_send_approved_pos_to_accounts"
                                         type="object"
-                                        string="Send Approved POs to Accounts"
+                                        string="Send Approved POs Forward"
                                         class="btn-success"
                                         invisible="state != 'po_pending'
                                                    or current_owner_type != 'team'
                                                    or not can_act"
-                                        confirm="Only approved POs will be sent. Rejected POs will not be included. Continue?"/>
+                                        confirm="Only approved POs will be forwarded. Urgent Orders return to the Home Team; other approved POs go to Accounts. Continue?"/>
                             </div>
                             <field name="po_ids" nolabel="1" readonly="1">
                                 <tree decoration-muted="state == 'rejected'"
@@ -265,11 +275,13 @@
                             </field>
                             <field name="cloud_photo_ids" nolabel="1" readonly="1"
                                    invisible="not cloud_photo_ids"
-                                   domain="[('kind','=','po')]">
-                                <tree string="S3 Archived PO Documents">
+                                   domain="[('kind','in',['po','quotation'])]">
+                                <tree string="S3 Archived PO Documents and Quotations">
                                     <field name="filename"/>
                                     <button name="action_download" type="object"
                                             string="Download" class="btn-link"/>
+                                    <button name="action_preview" type="object"
+                                            string="Preview" class="btn-link"/>
                                 </tree>
                             </field>
                         </page>
@@ -291,6 +303,8 @@
                             </div>
                             <group>
                                 <group>
+                                    <field name="hold_payment_type" readonly="1"
+                                           invisible="not hold_payment_type"/>
                                     <field name="amount_total" readonly="1"/>
                                     <field name="amount_paid" readonly="1"/>
                                     <field name="amount_due" readonly="1"/>
@@ -489,6 +503,8 @@
         <field name="arch" type="xml">
             <search>
                 <field name="name"/>
+                <field name="name" string="PO Number"
+                       filter_domain="[('po_ids.name', 'ilike', self)]"/>
                 <field name="reporter_id"/>
                 <field name="location_id"/>
                 <field name="category_id"/>

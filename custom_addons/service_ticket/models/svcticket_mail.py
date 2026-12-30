@@ -191,6 +191,23 @@ class SvcTicketMail(models.Model):
              (_("Priority"), self.priority_id.name),
              (_("You must finish by"), self._ist(self.sla_deadline)),
              (_("Reported by"), self.reporter_id.name)])
+    # Assignee added -> only the newly added assignee(s)
+    def _mail_assigned(self, users):
+        self.ensure_one()
+        partners = users.mapped("partner_id").filtered(lambda partner: partner.email)
+        if not partners:
+            return False
+        return self._notify_mail(
+            partners,
+            _("You were assigned to ticket %s") % self.name,
+            _("You have been added as an assignee on this ticket."),
+            [
+                (_("Ticket"), self.name),
+                (_("Location"), self.location_id.name),
+                (_("Category"), (self.subcategory_id or self.category_id).display_name),
+                (_("Assigned by"), self.env.user.name),
+            ],
+        )
 
     # 2. genuine check needed -> only the approvers configured on that category
     def _mail_genuine_check(self):
@@ -272,25 +289,59 @@ class SvcTicketMail(models.Model):
              (_("Reason"), reason),
              (_("Your deadline"), self._ist(self.sla_deadline))])
 
-    # 12. PO sent for approval -> the approver(s) only
+    # 12. PO sent for approval -> the approver only; this email has decision links
     def _mail_po_for_approval(self, po, approver, body, attachment_ids=None):
         self.ensure_one()
         return self._send_mail(
             self, approver.partner_id,
             _("Approval required: PO %s for %s") % (po.name, self.name),
-            body,
-            attachment_ids=attachment_ids,
-            cc_partners=self._po_approval_cc())
+            body, attachment_ids=attachment_ids)
+
+    def _mail_po_approval_fyi(self, po, attachment_ids=None):
+        """One information-only email to the former CC audience, with no decision links."""
+        self.ensure_one()
+        recipients = self._po_approval_cc() | self._team_people(self.team_id)
+        recipients -= po.approver_ids.mapped("user_id.partner_id")
+        recipients = recipients.filtered(lambda partner: partner.email)
+        if not recipients:
+            return False
+
+        rows = [
+            (_("Ticket"), self.name),
+            (_("PO"), po.name),
+            (_("Vendor"), po.vendor_name or "-"),
+            (_("Amount"), "%s %.2f" % (po.currency_id.symbol or "", po.amount)),
+            (_("Approver(s)"), ", ".join(po.approver_ids.mapped("display_name"))),
+            (_("Raised by"), po.requested_by.name),
+            (_("Remarks"), po.note or "-"),
+        ]
+        cells = "".join(
+            "<tr><td style='padding:6px 10px;border:1px solid #e3e3e3'><b>%s</b></td>"
+            "<td style='padding:6px 10px;border:1px solid #e3e3e3'>%s</td></tr>"
+            % (_safe_escape(label), _safe_escape(value))
+            for label, value in rows)
+        body = (
+                   "<div style='font-family:Arial,sans-serif;font-size:14px;color:#222'>"
+                   "<h3>PO sent for approval - %s</h3>"
+                   "<p>This is an information-only copy. Approval and rejection links "
+                   "were sent separately to the configured approver(s).</p>"
+                   "<table style='border-collapse:collapse'>%s</table></div>"
+               ) % (_safe_escape(self.name), cells)
+
+        return self._send_mail(
+            self, recipients,
+            _("FYI: PO %s sent for approval - %s") % (po.name, self.name),
+            body, attachment_ids=attachment_ids)
+
 
     # 13 / 14 / 15 / 16. PO decided
     def _mail_po_decided(self, po, decided_by, approved, remarks=None, on_call=False):
         self.ensure_one()
         audience = self._po_members_only()
-        cc_partners = self._po_approval_cc()
+        cc_partners = self._po_approval_cc() | self._team_people(self.team_id)
 
         if approved:
-            intro = _("PO <b>%s</b> was approved. The ticket moved to the accounts "
-                      "team for payment.") % po.name
+            intro = _("PO <b>%s</b> was approved.") % po.name
             subject = _("PO %s approved - %s") % (po.name, self.name)
         else:
             intro = _("<b>%s</b> rejected PO <b>%s</b>. The ticket went back to the "
@@ -324,8 +375,41 @@ class SvcTicketMail(models.Model):
             [(_("Ticket"), self.name),
              (_("PO"), po.name if po else "-"),
              (_("Vendor"), po.vendor_name if po else "-"),
+             (_("Payment Type"),
+              dict(self._fields["hold_payment_type"].selection)
+              .get(self.hold_payment_type, "-")),
              (_("Amount to pay"), self.amount_due),
              (_("Accounts must act by"), self._ist(self.sla_deadline))])
+    def _mail_urgent_pos_returned(self, approved_pos):
+        """Notify the Home Team when an urgent approved PO batch returns to them."""
+        self.ensure_one()
+        recipients = (
+            self._team_people(self.team_id) | self.hold_requested_by.partner_id
+        ).filtered(lambda partner: partner.email)
+
+        po_summary = "; ".join(
+            "%s (%s %.2f)" % (
+                po.name, po.currency_id.symbol or "", po.amount
+            )
+            for po in approved_pos
+        )
+        payment_type = dict(
+            self._fields["hold_payment_type"].selection
+        ).get(self.hold_payment_type, "-")
+
+        return self._notify_mail(
+            recipients,
+            _("Urgent approved PO returned - %s") % self.name,
+            _("This PO request was marked Urgent Order. The approved PO batch "
+              "has been returned to the Home Team and was not sent to Accounts."),
+            [
+                (_("Ticket"), self.name),
+                (_("Approved PO(s)"), po_summary or "-"),
+                (_("Payment Type"), payment_type),
+                (_("Returned to"), self.team_id.name or "-"),
+                (_("Forwarded by"), self.env.user.name),
+            ],
+        )
 
     # 17. added for payment
     def _mail_added_for_payment(self):

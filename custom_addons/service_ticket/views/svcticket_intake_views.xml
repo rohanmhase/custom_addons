@@ -18,8 +18,18 @@
                     </div>
                     <group>
                         <group string="Where">
-                            <field name="location_id" options="{'no_create': True, 'no_open': True}"
-                                   placeholder="Select location..."/>
+                            <field name="region_id"
+                                   groups="service_ticket.group_moderator"
+                                   options="{'no_create': True}"
+                                   placeholder="Select region..."/>
+                            <field name="location_ids"
+                                   groups="service_ticket.group_moderator"
+                                   widget="many2many_tags"
+                                   options="{'no_create': True}"
+                                   placeholder="Region clinics are preselected; add more if needed"/>
+                            <field name="location_id"
+                                   options="{'no_create': True, 'no_open': True}"
+                                   placeholder="Select primary location..."/>
                             <field name="category_id" options="{'no_create': True, 'no_open': True}"
                                    placeholder="Select category..."/>
                             <field name="show_subcategory" invisible="1"/>

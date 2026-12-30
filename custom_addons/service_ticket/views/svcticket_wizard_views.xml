@@ -27,11 +27,18 @@
                                required="request_type == 'po'"/>
                         <field name="po_number" placeholder="PO / reference (optional)"/>
                         <field name="estimated_cost"/>
+                        <field name="payment_type" required="request_type == 'po'"/>
+                        <field name="urgent_order"/>
+                        <field name="quotation_attachment_ids"
+                               string="Quotation Document(s)"
+                               widget="many2many_binary"
+                               required="request_type == 'po'"/>
                     </group>
                 </group>
 
                 <div class="alert alert-light border" role="alert" invisible="request_type != 'po'">
-                    <b>What happens next:</b> your lead vets it, then the ticket moves to the
+                    <b>What happens next:</b>
+                    your lead vets it, then the ticket moves to the
                     <b>PO team</b>. They fill in the quote, vendor and account details and raise the
                     PO for approval.
                 </div>

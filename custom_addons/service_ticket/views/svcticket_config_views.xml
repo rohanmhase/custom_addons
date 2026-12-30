@@ -41,6 +41,8 @@
                             <field name="location_type"/>
                             <field name="contact_person_ids" widget="many2many_tags"
                                    options="{'no_create': True}"/>
+                            <field name="region_ids" widget="many2many_tags"
+                                   options="{'no_create': True}"/>
                         </group>
                         <group>
                             <field name="source_model" readonly="1" invisible="not source_model"/>
@@ -55,6 +57,49 @@
     <record id="action_svcticket_location" model="ir.actions.act_window">
         <field name="name">Locations</field>
         <field name="res_model">svcticket.location</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+    <!-- ============================== REGIONS ============================== -->
+    <record id="view_svcticket_region_tree" model="ir.ui.view">
+        <field name="name">svcticket.region.tree</field>
+        <field name="model">svcticket.region</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="location_ids" widget="many2many_tags"/>
+                <field name="source_model" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_svcticket_region_form" model="ir.ui.view">
+        <field name="name">svcticket.region.form</field>
+        <field name="model">svcticket.region</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <field name="source_model" readonly="1"
+                               invisible="not source_model"/>
+                        <field name="location_ids" widget="many2many_tags"
+                               options="{'no_create': True}"
+                               placeholder="Add clinics / locations to this region"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_svcticket_region" model="ir.actions.act_window">
+        <field name="name">Regions</field>
+        <field name="res_model">svcticket.region</field>
         <field name="view_mode">tree,form</field>
     </record>
 

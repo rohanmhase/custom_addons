@@ -22,24 +22,37 @@
     <menuitem id="menu_approvals" name="Waiting on Me" parent="menu_root"
               action="action_svcticket_po_my" sequence="20"/>
 
-    <menuitem id="menu_config" name="Configuration" parent="menu_root" sequence="90"
-              groups="service_ticket.group_manager,base.group_system"/>
+        <menuitem id="menu_config" name="Configuration" parent="menu_root" sequence="90"
+              groups="service_ticket.group_moderator,base.group_system"/>
+
+    <menuitem id="menu_config_region" name="Regions" parent="menu_config"
+              action="action_svcticket_region" sequence="5"
+              groups="service_ticket.group_moderator,base.group_system"/>
+
     <menuitem id="menu_config_location" name="Locations" parent="menu_config"
-              action="action_svcticket_location" sequence="10"/>
+              action="action_svcticket_location" sequence="10"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_config_category" name="Categories" parent="menu_config"
-              action="action_svcticket_category" sequence="20"/>
+              action="action_svcticket_category" sequence="20"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_config_priority" name="Priorities &amp; SLA" parent="menu_config"
-              action="action_svcticket_priority" sequence="30"/>
+              action="action_svcticket_priority" sequence="30"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_config_team" name="Teams" parent="menu_config"
-              action="action_svcticket_team" sequence="40"/>
-    <menuitem id="menu_config_approver" name="Approvers" parent="menu_config"
-              action="action_svcticket_approver" sequence="50"/>
+              action="action_svcticket_team" sequence="40"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_handoff_routing" name="Handoff Routing" parent="menu_config"
-              action="action_svcticket_handoff" sequence="35"/>
+              action="action_svcticket_handoff" sequence="35"
+              groups="service_ticket.group_manager,base.group_system"/>
+    <menuitem id="menu_config_approver" name="Approvers" parent="menu_config"
+              action="action_svcticket_approver" sequence="50"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_config_hold" name="Hold Reasons" parent="menu_config"
-              action="action_svcticket_hold_reason" sequence="60"/>
+              action="action_svcticket_hold_reason" sequence="60"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_config_channel" name="Notification Channels" parent="menu_config"
-              action="action_svcticket_channel" sequence="70"/>
+              action="action_svcticket_channel" sequence="70"
+              groups="service_ticket.group_manager,base.group_system"/>
     <menuitem id="menu_config_admin" name="Administration" parent="menu_config"
               action="action_svcticket_settings" sequence="80"
               groups="base.group_system"/>
