@@ -533,6 +533,14 @@ class WorkspaceTile(models.Model):
             else:
                 col_meta = [{"key": "display_name", "label": "Record", "display_type": "text"}]
 
+        if tile.code == "pitching" and tile.res_model == "clinic.patient":
+            if not any(c["key"] == "pitch_type" for c in col_meta):
+                pitch_col = {"key": "pitch_type", "label": "Pitch Type", "display_type": "text"}
+                if col_meta and col_meta[0]["key"] in ("name", "display_name"):
+                    col_meta = [col_meta[0], pitch_col] + col_meta[1:]
+                else:
+                    col_meta = [pitch_col] + list(col_meta)
+
         # Match active SLA rules (tile-specific first, fallback to global)
         sla_rules = self.env["workspace.sla.rule"].search(
             [("active", "=", True), "|", ("tile_id", "=", tile.id), ("tile_id", "=", False)],
@@ -546,7 +554,17 @@ class WorkspaceTile(models.Model):
         for rec in records:
             cells = []
             for c in col_meta:
-                val = rec[c["key"]] if c["key"] in rec._fields else False
+                if c["key"] == "pitch_type":
+                    tot_s = rec["total_sessions"] if "total_sessions" in rec._fields else 0
+                    rem_s = rec["remaining_sessions"] if "remaining_sessions" in rec._fields else 0
+                    if rem_s == 1:
+                        val = "Hard Pitch"
+                    elif (tot_s == 5 and rem_s == 3) or (tot_s != 5 and rem_s == 5):
+                        val = "Soft Pitch"
+                    else:
+                        val = ""
+                else:
+                    val = rec[c["key"]] if c["key"] in rec._fields else False
                 if hasattr(val, "display_name"):
                     val = val.display_name
                 cells.append(self._format_cell(val, c["display_type"]))
