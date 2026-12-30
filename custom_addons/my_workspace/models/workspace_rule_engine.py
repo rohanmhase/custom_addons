@@ -156,7 +156,7 @@ class WorkspaceRuleMatch(models.Model):
                 rec.write(target)
 
         if to_unlink:
-            to_unlink.unlink()
+            to_unlink.write({"active": False, "due_milestone": 0, "last_synced": fields.Datetime.now()})
         if desired:
             self.sudo().create(list(desired.values()))
 
