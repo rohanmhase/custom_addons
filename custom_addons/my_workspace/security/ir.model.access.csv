@@ -20,3 +20,4 @@ access_workspace_access_rule_user,workspace.access.rule.user,model_workspace_acc
 access_workspace_access_rule_admin,workspace.access.rule.admin,model_workspace_access_rule,base.group_system,1,1,1,1
 access_workspace_task_assignment_user,workspace.task.assignment.user,model_workspace_task_assignment,base.group_user,1,1,1,0
 access_workspace_transfer_request_user,workspace.transfer.request.user,model_workspace_transfer_request,base.group_user,1,1,1,0
+access_workspace_rule_match_user,workspace.rule.match user,model_workspace_rule_match,base.group_user,1,1,1,1
