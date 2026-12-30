@@ -602,5 +602,9 @@ class PatientWalkingTestRuleHook(models.Model):
             ])
             Match = self.env["workspace.rule.match"].sudo()
             for tile in tiles:
-                Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
+                try:
+                    with self.env.cr.savepoint():
+                        Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
+                except Exception:
+                    _logger.exception("my_workspace walking test unlink sync failed for tile=%s patients=%s", tile.id, list(pids))
         return res
