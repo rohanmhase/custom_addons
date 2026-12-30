@@ -452,8 +452,8 @@ class SvcTicketInvoiceWizard(models.TransientModel):
             raise UserError(_("You can submit an invoice only on an open ticket."))
         if not ticket.can_submit_invoice:
             raise UserError(_(
-                "Only the ticket holder or its Home Facility Team can submit an invoice."))
-        if not ticket.amount_total:
+                "Only the PO Team or the ticket's Home Facility Team can submit an invoice."))
+        if ticket.amount_total <= 0:
             raise UserError(_("There is no approved PO to invoice against."))
         if not self.attachment_ids:
             raise UserError(_(

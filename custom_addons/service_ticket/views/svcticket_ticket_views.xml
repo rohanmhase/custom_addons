@@ -165,7 +165,7 @@
                                 <field name="can_submit_invoice" invisible="1"/>
                                 <button name="action_submit_invoice" type="object"
                                         string="Submit Tax Invoice" class="btn-primary"
-                                        invisible="state not in ('new', 'acknowledged', 'in_progress', 'hold_requested', 'on_hold', 'po_pending', 'payment_pending') or amount_total == 0 or not can_submit_invoice"/>
+                                                                                invisible="state not in ('new', 'acknowledged', 'in_progress', 'hold_requested', 'on_hold', 'po_pending', 'payment_pending') or amount_total &lt;= 0 or not can_submit_invoice"/>
                                 <span class="text-muted ms-2"
                                       invisible="state not in ('acknowledged', 'in_progress') or amount_total != 0">
                                     An approved PO is needed before an invoice can be submitted.

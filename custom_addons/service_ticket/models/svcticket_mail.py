@@ -321,11 +321,10 @@ class SvcTicketMail(models.Model):
     def _mail_po_decided(self, po, decided_by, approved, remarks=None, on_call=False):
         self.ensure_one()
         audience = self._po_members_only()
-        cc_partners = self._po_approval_cc()
+        cc_partners = self._po_approval_cc() | self._team_people(self.team_id)
 
         if approved:
-            intro = _("PO <b>%s</b> was approved. The ticket moved to the accounts "
-                      "team for payment.") % po.name
+            intro = _("PO <b>%s</b> was approved.") % po.name
             subject = _("PO %s approved - %s") % (po.name, self.name)
         else:
             intro = _("<b>%s</b> rejected PO <b>%s</b>. The ticket went back to the "

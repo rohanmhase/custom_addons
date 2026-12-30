@@ -382,7 +382,7 @@ class SvcTicketFlow(models.Model):
             raise UserError(_("You can submit an invoice only on an open ticket."))
         if not self.can_submit_invoice:
             raise UserError(_(
-                "Only the ticket holder or its Home Facility Team can submit an invoice."))
+                    "Only the PO Team or the ticket's Home Facility Team can submit an invoice."))
         if not self.amount_total:
             raise UserError(_("There is no approved PO to invoice against."))
         return self._wizard(

@@ -249,6 +249,10 @@ class SvcTicket(models.Model):
     def _compute_can_act(self):
         user = self.env.user
         manager = user.has_group("service_ticket.group_manager")
+        po_team = self.env["svcticket.team"].sudo().search(
+            [("team_type", "=", "po_team"), ("active", "=", True)],
+            limit=1,
+        )
         for rec in self:
             team = rec.current_team_id
             # who HOLDS it decides - being a historical assignee only grants
@@ -268,10 +272,14 @@ class SvcTicket(models.Model):
                 and home_team.team_type == "facility"
                 and (user in home_team.member_ids or user in home_team.lead_ids)
             )
+            is_po_team_member = bool(
+                po_team
+                and (user in po_team.member_ids or user in po_team.lead_ids)
+            )
             rec.can_act = bool(manager or holds)
             rec.can_vet_hold = bool(team and user in team.lead_ids)
             rec.can_submit_invoice = bool(
-                manager or holds or is_home_facility_member
+                manager or is_home_facility_member or is_po_team_member
             )
 
     @api.depends("category_id", "subcategory_id")
