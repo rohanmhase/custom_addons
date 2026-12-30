@@ -775,7 +775,13 @@ class WorkspaceTile(models.Model):
         counts_by_tile = {}
         for tile in tiles:
             Model = self.env.get(tile.res_model)
+            # PHASE 29: BATCH OWNER & FALLBACK CLINIC FIELD
             cf = (tile.clinic_field_path or "").strip()
+            if Model is not None and not cf:
+                for cand in ("clinic_id", "base_clinic_id"):
+                    if cand in Model._fields and Model._fields[cand].type == "many2one":
+                        cf = cand
+                        break
             if Model is None or not cf or "." in cf or cf not in Model._fields or Model._fields[cf].type != "many2one":
                 continue
             g_dom = self._apply_clinic_domain(Model, tile._eval_domain(tile.domain, clinic_ids), clinic_ids)
@@ -789,6 +795,7 @@ class WorkspaceTile(models.Model):
                 done_map = {r[cf][0]: r.get("__count", r.get(f"{cf}_count", 0)) for r in d_rows if r.get(cf)}
             counts_by_tile[tile.id] = {"total": tot_map, "done": done_map}
 
+        dept_map = self._get_dept_user_map(dept.id if dept else False)
         clinic_rows = []
         user_misses = {}
         grand_total = 0
@@ -830,6 +837,34 @@ class WorkspaceTile(models.Model):
                             ).ids
                         )
                     threshold = sla_by_tile.get(tile.id, 48)
+                    owner_cache = {}
+                    if sample_recs:
+                        s_ids = sample_recs.ids
+                        s_model = sample_recs._name
+                        # Batch manual transfers
+                        Assign = self.env.get("workspace.task.assignment")
+                        if Assign is not None:
+                            for a in Assign.sudo().search([
+                                ("tile_id", "=", tile.id),
+                                ("res_model", "=", s_model),
+                                ("res_id", "in", s_ids),
+                                ("active", "=", True),
+                                ("assignment_source", "=", "manual_transfer"),
+                                ("owner_id", "!=", False),
+                            ]):
+                                owner_cache[a.res_id] = f"{a.owner_id.display_name} (Transferred)"
+                        # Batch last dept chatter comment for records not yet resolved
+                        missing_ids = [i for i in s_ids if i not in owner_cache]
+                        if missing_ids and dept_map.get("partner_ids"):
+                            msgs = self.env["mail.message"].sudo().search([
+                                ("model", "=", s_model),
+                                ("res_id", "in", missing_ids),
+                                ("message_type", "in", ("comment", "email")),
+                                ("author_id", "in", list(dept_map["partner_ids"])),
+                            ], order="id desc")
+                            for m in msgs:
+                                if m.res_id not in owner_cache and m.author_id:
+                                    owner_cache[m.res_id] = f"{m.author_id.display_name} (Chatter)"
                     for rec in sample_recs:
                         if tile._row_is_done(rec, done_ids, today):
                             continue
@@ -844,7 +879,7 @@ class WorkspaceTile(models.Model):
                             if age_h >= threshold:
                                 is_overdue = True
                                 overdue += 1
-                        owner = self._resolve_owner_name(rec, cl.name, dept.id if dept else False, tile=tile)
+                        owner = owner_cache.get(rec.id) or self._resolve_owner_name(rec, cl.name, dept.id if dept else False, tile=tile, dept_map=dept_map)
                         stat = user_misses.setdefault(owner, {"owner": owner, "pending": 0, "overdue": 0, "clinics": set()})
                         stat["pending"] += 1
                         if is_overdue:
