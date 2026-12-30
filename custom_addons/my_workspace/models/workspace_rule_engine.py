@@ -1,6 +1,10 @@
+import logging
 from collections import defaultdict
 from odoo import api, fields, models
 from odoo.tools.safe_eval import safe_eval
+
+
+_logger = logging.getLogger(__name__)
 
 
 class WorkspaceRuleMatch(models.Model):
@@ -47,7 +51,11 @@ class WorkspaceRuleMatch(models.Model):
             return
 
         for tile in rules:
-            self._sync_single_rule(tile, patient_ids=pid_list)
+            try:
+                with self.env.cr.savepoint():
+                    self._sync_single_rule(tile, patient_ids=pid_list)
+            except Exception:
+                _logger.exception("my_workspace rule sync failed for tile=%s patients=%s", tile.id, pid_list)
 
     @api.model
     def _effective_cutoff_date(self, tile):
@@ -240,8 +248,8 @@ class WorkspaceRuleMatch(models.Model):
             LEFT JOIN TherapyStats ts ON ts.patient_id = cp.id
             LEFT JOIN FollowupStats fs ON fs.patient_id = cp.id
             WHERE cp.patient_status = 'active'
-              {pat_filter}
               {cutoff_sql}
+              {pat_filter}
               AND (fs.last_followup_date IS NOT NULL OR ts.total_therapy_days >= 2)
         )
         SELECT patient_id, patient_name, clinic_id, followup_count,
@@ -351,8 +359,8 @@ class WorkspaceRuleMatch(models.Model):
         JOIN clinic_patient cp ON cp.id = f.patient_id AND cp.active = TRUE AND cp.patient_status = 'active'
         LEFT JOIN wt ON wt.patient_id = f.patient_id
         WHERE (wt.last_wt_date IS NULL OR wt.last_wt_date < f.first_rs_date)
-          {pat_filter}
           {wt_cutoff_sql}
+          {pat_filter}
         """
         self.env.cr.execute(sql, params)
         rows = self.env.cr.fetchall()
@@ -565,7 +573,11 @@ class PatientWalkingTestRuleHook(models.Model):
         ])
         Match = self.env["workspace.rule.match"].sudo()
         for tile in tiles:
-            Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
+            try:
+                with self.env.cr.savepoint():
+                    Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
+            except Exception:
+                _logger.exception("my_workspace walking test sync failed for tile=%s patients=%s", tile.id, list(pids))
 
     @api.model_create_multi
     def create(self, vals_list):
