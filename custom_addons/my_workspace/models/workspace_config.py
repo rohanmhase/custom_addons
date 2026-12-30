@@ -765,6 +765,10 @@ class WorkspaceTile(models.Model):
         today = fields.Date.today()
         now_dt = fields.Datetime.now()
         sla_rules = self.env["workspace.sla.rule"].search([("active", "=", True)], order="overdue_after_hours asc")
+        sla_by_tile = {
+            t.id: min((r.overdue_after_hours for r in sla_rules if not r.tile_id or r.tile_id.id == t.id), default=48)
+            for t in tiles
+        }
 
         tile_meta = [{"id": t.id, "name": t.name} for t in tiles]
         clinic_rows = []
@@ -794,13 +798,18 @@ class WorkspaceTile(models.Model):
                     done = Model.search_count(base_dom + tile._eval_domain(tile.auto_done_domain, [cl.id]))
                 pending = max(0, total - done)
 
-                # Sample up to 60 pending records per clinic/tile to compute overdue & owner misses
+                # Sample up to 60 records per clinic/tile; scope done_ids to sampled IDs only
                 overdue = 0
                 if pending:
                     sample_recs = Model.search(list(base_dom), limit=60)
                     done_ids = set()
-                    if tile.auto_done_domain:
-                        done_ids = set(Model.search(base_dom + tile._eval_domain(tile.auto_done_domain, [cl.id])).ids)
+                    if sample_recs and tile.auto_done_domain:
+                        done_ids = set(
+                            Model.search(
+                                [("id", "in", sample_recs.ids)] + tile._eval_domain(tile.auto_done_domain, [cl.id])
+                            ).ids
+                        )
+                    threshold = sla_by_tile.get(tile.id, 48)
                     for rec in sample_recs:
                         if tile._row_is_done(rec, done_ids, today):
                             continue
@@ -812,7 +821,6 @@ class WorkspaceTile(models.Model):
                         is_overdue = False
                         if anchor:
                             age_h = (now_dt - fields.Datetime.to_datetime(anchor)).total_seconds() / 3600.0
-                            threshold = min((r.overdue_after_hours for r in sla_rules if not r.tile_id or r.tile_id.id == tile.id), default=48)
                             if age_h >= threshold:
                                 is_overdue = True
                                 overdue += 1
