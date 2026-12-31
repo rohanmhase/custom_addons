@@ -481,18 +481,37 @@ class WorkspaceRuleMatch(models.Model):
 
 
     def _sync_cs_followup_rule(self, tile, patient_ids=None):
-        """CS-only rule: patients with enroll_date >= 2026-12-01 and >= 5 cumulative
-        enrolled sessions due for CS follow-up on Day 1 or every 4th day (4, 8, 12...).
+        """CS-only dynamic rule driven by ir.config_parameter:
+        - my_workspace.cs_followup_interval_days (default: 3)
+        - my_workspace.cs_followup_min_sessions (default: 5)
+        - my_workspace.cs_followup_cutoff_date (default: 2026-12-01)
+        - my_workspace.cs_followup_include_day1 (default: 1)
         Auto-clears when an active patient_daily_followup exists today by the latest
         active patient_case_taking doctor.
         """
         from datetime import date, datetime
         import pytz
 
+        ICP = self.env["ir.config_parameter"].sudo()
+        try:
+            interval_days = max(1, int(ICP.get_param("my_workspace.cs_followup_interval_days", "3")))
+        except (TypeError, ValueError):
+            interval_days = 3
+        try:
+            min_sessions = max(1, int(ICP.get_param("my_workspace.cs_followup_min_sessions", "5")))
+        except (TypeError, ValueError):
+            min_sessions = 5
+        cutoff_str = (ICP.get_param("my_workspace.cs_followup_cutoff_date", "2026-12-01") or "2026-12-01").strip()
+        try:
+            cutoff_date = date.fromisoformat(cutoff_str)
+        except ValueError:
+            cutoff_date = date(2026, 12, 1)
+        include_day1 = str(ICP.get_param("my_workspace.cs_followup_include_day1", "1")).strip().lower() in ("1", "true", "yes")
+
         today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
-        cutoff_date = date(2026, 12, 1)
         now_dt = fields.Datetime.now()
-        params = [cutoff_date, today_ist, today_ist, today_ist]
+
+        params = [today_ist, cutoff_date, min_sessions, interval_days, include_day1]
         pat_filter = ""
         if patient_ids:
             pids = [int(x) for x in patient_ids if x]
@@ -502,17 +521,30 @@ class WorkspaceRuleMatch(models.Model):
             params.append(pids)
 
         sql = f"""
-            WITH Patients AS (
+            WITH Params AS (
+                SELECT
+                    %s::DATE AS today_dt,
+                    %s::DATE AS cutoff_dt,
+                    %s::INTEGER AS min_sessions,
+                    %s::INTEGER AS interval_days,
+                    %s::BOOLEAN AS include_day1
+            ),
+            Patients AS (
                 SELECT
                     cp.id AS patient_id,
                     cp.name AS patient_name,
-                    cp.base_clinic_id AS clinic_id
+                    cp.base_clinic_id AS clinic_id,
+                    pm.today_dt,
+                    pm.min_sessions,
+                    pm.interval_days,
+                    pm.include_day1
                 FROM clinic_patient cp
+                CROSS JOIN Params pm
                 JOIN clinic_clinic cc
                     ON cp.base_clinic_id = cc.id
                 WHERE cp.active = TRUE
                   AND COALESCE(cc.is_closed, FALSE) = FALSE
-                  AND cp.enroll_date >= %s
+                  AND cp.enroll_date >= pm.cutoff_dt
                   {pat_filter}
             ),
             EnrollmentSummary AS (
@@ -525,26 +557,27 @@ class WorkspaceRuleMatch(models.Model):
                     ON pe.patient_id = p.patient_id
                 WHERE COALESCE(pe.active, TRUE) = TRUE
                   AND COALESCE(pe.total_sessions, 0) > 0
-                  AND pe.enrollment_date <= %s
-                GROUP BY pe.patient_id
-                HAVING SUM(COALESCE(pe.total_sessions, 0)) >= 5
+                  AND pe.enrollment_date <= p.today_dt
+                GROUP BY pe.patient_id, p.min_sessions
+                HAVING SUM(COALESCE(pe.total_sessions, 0)) >= p.min_sessions
             ),
             DueToday AS (
                 SELECT
                     p.patient_id,
                     p.patient_name,
                     p.clinic_id,
+                    p.today_dt,
                     es.enrollment_date,
                     es.total_enrolled_sessions,
-                    (%s::DATE - es.enrollment_date + 1) AS current_therapy_day
+                    (p.today_dt - es.enrollment_date + 1) AS current_therapy_day
                 FROM Patients p
                 JOIN EnrollmentSummary es
                     ON p.patient_id = es.patient_id
-                WHERE (%s::DATE - es.enrollment_date + 1) >= 1
-                  AND (%s::DATE - es.enrollment_date + 1) <= es.total_enrolled_sessions
+                WHERE (p.today_dt - es.enrollment_date + 1) >= 1
+                  AND (p.today_dt - es.enrollment_date + 1) <= es.total_enrolled_sessions
                   AND (
-                      (%s::DATE - es.enrollment_date + 1) = 1
-                      OR (%s::DATE - es.enrollment_date + 1) % 4 = 0
+                      (p.include_day1 AND (p.today_dt - es.enrollment_date + 1) = 1)
+                      OR MOD((p.today_dt - es.enrollment_date + 1), p.interval_days) = 0
                   )
             ),
             AssignedCS AS (
@@ -570,7 +603,7 @@ class WorkspaceRuleMatch(models.Model):
                     ON pdf.patient_id = acs.patient_id
                    AND pdf.doctor_id = acs.cs_user_id
                 WHERE pdf.active = TRUE
-                  AND pdf.followup_date = %s::DATE
+                  AND pdf.followup_date = dt.today_dt
             )
             SELECT
                 dt.patient_id,
@@ -582,11 +615,6 @@ class WorkspaceRuleMatch(models.Model):
                 ON dt.patient_id = ct.patient_id
             WHERE ct.patient_id IS NULL
         """
-        # Fix parameter order to match placeholders in SQL
-        params = [cutoff_date]
-        if patient_ids:
-            params.append([int(x) for x in patient_ids if x])
-        params.extend([today_ist, today_ist, today_ist, today_ist, today_ist, today_ist, today_ist])
 
         self.env.cr.execute(sql, params)
         rows = self.env.cr.fetchall()
@@ -625,6 +653,7 @@ class WorkspaceRuleMatch(models.Model):
             to_archive.write({"active": False, "due_milestone": 0, "last_synced": now_dt})
         if desired:
             self.sudo().create(list(desired.values()))
+
 
 class WorkspaceTileRuleExt(models.Model):
     _inherit = "workspace.tile"
