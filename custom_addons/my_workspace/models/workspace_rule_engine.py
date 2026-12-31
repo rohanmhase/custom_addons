@@ -84,6 +84,9 @@ class WorkspaceRuleMatch(models.Model):
         if src_name == "clinic.patient" and ev_name == "patient.case_taking":
             self._sync_cs_case_taking_rule(tile, patient_ids=patient_ids)
             return
+        if src_name == "patient.enrollment" and ev_name == "patient.daily_followup":
+            self._sync_cs_followup_rule(tile, patient_ids=patient_ids)
+            return
 
         milestones = sorted({int(x.strip()) for x in (tile.rule_milestones or "").split(",") if x.strip().isdigit()})
         if not milestones:
@@ -477,6 +480,152 @@ class WorkspaceRuleMatch(models.Model):
             self.sudo().create(list(desired.values()))
 
 
+    def _sync_cs_followup_rule(self, tile, patient_ids=None):
+        """CS-only rule: patients with enroll_date >= 2026-12-01 and >= 5 cumulative
+        enrolled sessions due for CS follow-up on Day 1 or every 4th day (4, 8, 12...).
+        Auto-clears when an active patient_daily_followup exists today by the latest
+        active patient_case_taking doctor.
+        """
+        from datetime import date, datetime
+        import pytz
+
+        today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
+        cutoff_date = date(2026, 12, 1)
+        now_dt = fields.Datetime.now()
+        params = [cutoff_date, today_ist, today_ist, today_ist]
+        pat_filter = ""
+        if patient_ids:
+            pids = [int(x) for x in patient_ids if x]
+            if not pids:
+                return
+            pat_filter = "AND cp.id = ANY(%s)"
+            params.append(pids)
+
+        sql = f"""
+            WITH Patients AS (
+                SELECT
+                    cp.id AS patient_id,
+                    cp.name AS patient_name,
+                    cp.base_clinic_id AS clinic_id
+                FROM clinic_patient cp
+                JOIN clinic_clinic cc
+                    ON cp.base_clinic_id = cc.id
+                WHERE cp.active = TRUE
+                  AND COALESCE(cc.is_closed, FALSE) = FALSE
+                  AND cp.enroll_date >= %s
+                  {pat_filter}
+            ),
+            EnrollmentSummary AS (
+                SELECT
+                    pe.patient_id,
+                    MIN(pe.enrollment_date) AS enrollment_date,
+                    SUM(COALESCE(pe.total_sessions, 0))::INTEGER AS total_enrolled_sessions
+                FROM patient_enrollment pe
+                JOIN Patients p
+                    ON pe.patient_id = p.patient_id
+                WHERE COALESCE(pe.active, TRUE) = TRUE
+                  AND COALESCE(pe.total_sessions, 0) > 0
+                  AND pe.enrollment_date <= %s
+                GROUP BY pe.patient_id
+                HAVING SUM(COALESCE(pe.total_sessions, 0)) >= 5
+            ),
+            DueToday AS (
+                SELECT
+                    p.patient_id,
+                    p.patient_name,
+                    p.clinic_id,
+                    es.enrollment_date,
+                    es.total_enrolled_sessions,
+                    (%s::DATE - es.enrollment_date + 1) AS current_therapy_day
+                FROM Patients p
+                JOIN EnrollmentSummary es
+                    ON p.patient_id = es.patient_id
+                WHERE (%s::DATE - es.enrollment_date + 1) >= 1
+                  AND (%s::DATE - es.enrollment_date + 1) <= es.total_enrolled_sessions
+                  AND (
+                      (%s::DATE - es.enrollment_date + 1) = 1
+                      OR (%s::DATE - es.enrollment_date + 1) % 4 = 0
+                  )
+            ),
+            AssignedCS AS (
+                SELECT DISTINCT ON (pct.patient_id)
+                    pct.patient_id,
+                    pct.doctor_id AS cs_user_id
+                FROM patient_case_taking pct
+                JOIN DueToday dt
+                    ON pct.patient_id = dt.patient_id
+                WHERE pct.active = TRUE
+                ORDER BY
+                    pct.patient_id,
+                    pct.case_taking_date DESC NULLS LAST,
+                    pct.id DESC
+            ),
+            CompletedToday AS (
+                SELECT DISTINCT
+                    pdf.patient_id
+                FROM patient_daily_followup pdf
+                JOIN DueToday dt
+                    ON pdf.patient_id = dt.patient_id
+                JOIN AssignedCS acs
+                    ON pdf.patient_id = acs.patient_id
+                   AND pdf.doctor_id = acs.cs_user_id
+                WHERE pdf.active = TRUE
+                  AND pdf.followup_date = %s::DATE
+            )
+            SELECT
+                dt.patient_id,
+                dt.patient_name,
+                dt.clinic_id,
+                dt.current_therapy_day
+            FROM DueToday dt
+            LEFT JOIN CompletedToday ct
+                ON dt.patient_id = ct.patient_id
+            WHERE ct.patient_id IS NULL
+        """
+        # Fix parameter order to match placeholders in SQL
+        params = [cutoff_date]
+        if patient_ids:
+            params.append([int(x) for x in patient_ids if x])
+        params.extend([today_ist, today_ist, today_ist, today_ist, today_ist, today_ist, today_ist])
+
+        self.env.cr.execute(sql, params)
+        rows = self.env.cr.fetchall()
+
+        desired = {}
+        for pid, p_name, cid, therapy_day in rows:
+            desired[pid] = {
+                "tile_id": tile.id,
+                "res_model": "clinic.patient",
+                "res_id": pid,
+                "patient_id": pid,
+                "clinic_id": cid or False,
+                "due_milestone": int(therapy_day or 0),
+                "uploaded_count": 0,
+                "reached_count": 1,
+                "name": f"{p_name} (Day {int(therapy_day or 0)})",
+                "last_synced": now_dt,
+                "active": True,
+            }
+
+        ex_dom = [("tile_id", "=", tile.id), ("res_model", "=", "clinic.patient")]
+        if patient_ids is not None:
+            ex_dom.append(("patient_id", "in", [int(i) for i in patient_ids if i]))
+        existing_recs = self.sudo().with_context(active_test=False).search(ex_dom)
+        existing_map = {rec.res_id: rec for rec in existing_recs}
+
+        to_archive = existing_recs.browse()
+        for rid, rec in existing_map.items():
+            target = desired.pop(rid, None)
+            if target:
+                rec.write(target)
+            elif rec.active:
+                to_archive |= rec
+
+        if to_archive:
+            to_archive.write({"active": False, "due_milestone": 0, "last_synced": now_dt})
+        if desired:
+            self.sudo().create(list(desired.values()))
+
 class WorkspaceTileRuleExt(models.Model):
     _inherit = "workspace.tile"
 
@@ -768,4 +917,93 @@ class ClinicPatientCaseTakingRuleHook(models.Model):
         res = super().write(vals)
         if any(k in vals for k in ("enroll_date", "treatment_status", "active", "base_clinic_id")):
             self._sync_cs_case_taking()
+        return res
+
+
+def _trigger_cs_followup_sync(env, patient_ids):
+    pids = [int(p) for p in set(patient_ids or []) if p]
+    if not pids:
+        return
+    tiles = env["workspace.tile"].sudo().search([
+        ("code", "=", "cs_followup_due"),
+        ("active", "=", True),
+    ])
+    Match = env["workspace.rule.match"].sudo()
+    for tile in tiles:
+        try:
+            with env.cr.savepoint():
+                Match._sync_cs_followup_rule(tile, patient_ids=pids)
+        except Exception:
+            _logger.exception("my_workspace cs_followup sync failed for tile=%s patients=%s", tile.id, pids)
+
+
+class PatientDailyFollowupCSRuleHook(models.Model):
+    _inherit = "patient.daily_followup"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        _trigger_cs_followup_sync(self.env, recs.mapped("patient_id.id"))
+        return recs
+
+    def write(self, vals):
+        old_pids = set(self.mapped("patient_id.id")) if any(k in vals for k in ("patient_id", "doctor_id", "followup_date", "active")) else set()
+        res = super().write(vals)
+        if any(k in vals for k in ("patient_id", "doctor_id", "followup_date", "active")):
+            _trigger_cs_followup_sync(self.env, old_pids | set(self.mapped("patient_id.id")))
+        return res
+
+    def unlink(self):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().unlink()
+        if pids:
+            _trigger_cs_followup_sync(self.env, pids)
+        return res
+
+
+class PatientEnrollmentCSFollowupHook(models.Model):
+    _inherit = "patient.enrollment"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        _trigger_cs_followup_sync(self.env, recs.mapped("patient_id.id"))
+        return recs
+
+    def write(self, vals):
+        old_pids = set(self.mapped("patient_id.id")) if any(k in vals for k in ("patient_id", "enrollment_date", "total_sessions", "active")) else set()
+        res = super().write(vals)
+        if any(k in vals for k in ("patient_id", "enrollment_date", "total_sessions", "active")):
+            _trigger_cs_followup_sync(self.env, old_pids | set(self.mapped("patient_id.id")))
+        return res
+
+    def unlink(self):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().unlink()
+        if pids:
+            _trigger_cs_followup_sync(self.env, pids)
+        return res
+
+
+class PatientCaseTakingCSFollowupHook(models.Model):
+    _inherit = "patient.case_taking"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        _trigger_cs_followup_sync(self.env, recs.mapped("patient_id.id"))
+        return recs
+
+    def write(self, vals):
+        old_pids = set(self.mapped("patient_id.id")) if any(k in vals for k in ("patient_id", "doctor_id", "case_taking_date", "active")) else set()
+        res = super().write(vals)
+        if any(k in vals for k in ("patient_id", "doctor_id", "case_taking_date", "active")):
+            _trigger_cs_followup_sync(self.env, old_pids | set(self.mapped("patient_id.id")))
+        return res
+
+    def unlink(self):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().unlink()
+        if pids:
+            _trigger_cs_followup_sync(self.env, pids)
         return res
