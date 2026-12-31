@@ -69,9 +69,8 @@ class WhatsAppComposeWizard(models.TransientModel):
         if self.res_model and self.res_id:
             record = self.env[self.res_model].browse(self.res_id)
             if record.exists():
-                record.message_post(body=(
-                    f"<b><i class='fa fa-whatsapp text-success'></i> WhatsApp Sent by {self.env.user.name}:</b><br/>"
-                    f"<p>{self.message_body}</p>"
-                ))
+                record.message_post(
+                    body=f"WhatsApp message sent by {self.env.user.name}: {self.message_body or ''}"
+                )
 
         return {'type': 'ir.actions.act_window_close'}

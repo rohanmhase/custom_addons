@@ -252,17 +252,8 @@ class WhatsappMessageQueue(models.Model):
               source_doc = self.env[record.res_model].browse(record.res_id)
               if source_doc.exists() and hasattr(source_doc, 'message_post'):
                 source_doc.message_post(
-                    body=_(
-                        "<b><i class='fa fa-whatsapp text-success'></i>"
-                        ' WhatsApp Dispatched:</b> <code>%s</code> to %s'
-                        ' (%s)<br/><b>Meta UID:</b> <code>%s</code>'
-                    )
-                    % (
-                        record.meta_template_name,
-                        record.patient_name or 'Patient',
-                        formatted_phone,
-                        wamid or '',
-                    )
+                    body=_('WhatsApp message sent: %s')
+                    % (record.meta_template_name or 'template')
                 )
             except Exception as chatter_err:
               _logger.warning(
