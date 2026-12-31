@@ -87,6 +87,9 @@ class WorkspaceRuleMatch(models.Model):
         if src_name == "patient.enrollment" and ev_name == "patient.daily_followup":
             self._sync_cs_followup_rule(tile, patient_ids=patient_ids)
             return
+        if src_name == "patient.walking_test" and ev_name == "patient.daily_followup":
+            self._sync_cs_walking_test_rule(tile, patient_ids=patient_ids)
+            return
 
         milestones = sorted({int(x.strip()) for x in (tile.rule_milestones or "").split(",") if x.strip().isdigit()})
         if not milestones:
@@ -655,6 +658,197 @@ class WorkspaceRuleMatch(models.Model):
             self.sudo().create(list(desired.values()))
 
 
+    def _sync_cs_walking_test_rule(self, tile, patient_ids=None):
+        """CS-only dynamic rule driven by ir.config_parameter:
+        - my_workspace.cs_wt_interval_days (default: 10)
+        - my_workspace.cs_wt_cutoff_date (default: 2026-11-20)
+        First active walking test is Day 0. Generates milestones every N days up to
+        today (Due Today & Overdue). Auto-clears when the latest active case_taking
+        doctor logs an active patient_daily_followup on the exact milestone date.
+        """
+        from datetime import date, datetime
+        import pytz
+
+        ICP = self.env["ir.config_parameter"].sudo()
+        try:
+            interval_days = max(1, int(ICP.get_param("my_workspace.cs_wt_interval_days", "10")))
+        except (TypeError, ValueError):
+            interval_days = 10
+        cutoff_str = (ICP.get_param("my_workspace.cs_wt_cutoff_date", "2026-11-20") or "2026-11-20").strip()
+        try:
+            cutoff_date = date.fromisoformat(cutoff_str)
+        except ValueError:
+            cutoff_date = date(2026, 11, 20)
+
+        today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
+        now_dt = fields.Datetime.now()
+
+        params = [today_ist, cutoff_date, interval_days]
+        pat_filter = ""
+        if patient_ids:
+            pids = [int(x) for x in patient_ids if x]
+            if not pids:
+                return
+            pat_filter = "AND cp.id = ANY(%s)"
+            params.append(pids)
+
+        sql = f"""
+            WITH Params AS (
+                SELECT
+                    %s::DATE AS today_dt,
+                    %s::DATE AS cutoff_dt,
+                    %s::INTEGER AS interval_days
+            ),
+            TargetRegistrations AS (
+                SELECT
+                    cp.id AS patient_id,
+                    cp.name AS patient_name,
+                    cp.base_clinic_id AS clinic_id,
+                    pm.today_dt,
+                    pm.interval_days
+                FROM clinic_patient cp
+                CROSS JOIN Params pm
+                JOIN clinic_clinic cc
+                    ON cp.base_clinic_id = cc.id
+                WHERE cp.active = TRUE
+                  AND COALESCE(cc.is_closed, FALSE) = FALSE
+                  AND cp.enroll_date >= pm.cutoff_dt
+                  AND cp.enroll_date <= pm.today_dt
+                  AND REGEXP_REPLACE(
+                        LOWER(COALESCE(cp.treatment_status::TEXT, '')),
+                        '[^a-z0-9]', '', 'g'
+                      ) <> 'leftwithoutconsultation'
+                  {pat_filter}
+            ),
+            CaseTakingDone AS (
+                SELECT DISTINCT ON (pct.patient_id)
+                    pct.patient_id,
+                    pct.doctor_id AS cs_user_id
+                FROM patient_case_taking pct
+                JOIN TargetRegistrations tr
+                    ON pct.patient_id = tr.patient_id
+                WHERE pct.active = TRUE
+                ORDER BY
+                    pct.patient_id,
+                    pct.case_taking_date DESC NULLS LAST,
+                    pct.id DESC
+            ),
+            WalkingTestBase AS (
+                SELECT
+                    wt.patient_id,
+                    MIN(wt.walking_test_date::DATE) AS walking_test_date
+                FROM patient_walking_test wt
+                JOIN TargetRegistrations tr
+                    ON wt.patient_id = tr.patient_id
+                WHERE wt.active IS DISTINCT FROM FALSE
+                  AND wt.walking_test_date IS NOT NULL
+                  AND wt.walking_test_date::DATE <= tr.today_dt
+                GROUP BY wt.patient_id
+            ),
+            PatientFollowUpBase AS (
+                SELECT
+                    tr.patient_id,
+                    tr.patient_name,
+                    tr.clinic_id,
+                    tr.today_dt,
+                    tr.interval_days,
+                    ct.cs_user_id,
+                    wt.walking_test_date,
+                    (tr.today_dt - wt.walking_test_date) AS days_since_wt
+                FROM TargetRegistrations tr
+                JOIN CaseTakingDone ct
+                    ON tr.patient_id = ct.patient_id
+                JOIN WalkingTestBase wt
+                    ON tr.patient_id = wt.patient_id
+                WHERE (tr.today_dt - wt.walking_test_date) >= tr.interval_days
+            ),
+            FollowUpSchedule AS (
+                SELECT
+                    pfb.patient_id,
+                    pfb.patient_name,
+                    pfb.clinic_id,
+                    pfb.today_dt,
+                    pfb.cs_user_id,
+                    gs.followup_day,
+                    (pfb.walking_test_date + gs.followup_day) AS followup_due_date
+                FROM PatientFollowUpBase pfb
+                CROSS JOIN LATERAL GENERATE_SERIES(
+                    pfb.interval_days,
+                    (pfb.days_since_wt / pfb.interval_days) * pfb.interval_days,
+                    pfb.interval_days
+                ) AS gs(followup_day)
+            ),
+            PendingMilestones AS (
+                SELECT
+                    fs.patient_id,
+                    fs.patient_name,
+                    fs.clinic_id,
+                    fs.followup_day,
+                    (fs.today_dt - fs.followup_due_date) AS overdue_days
+                FROM FollowUpSchedule fs
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM patient_daily_followup pdf
+                    WHERE pdf.patient_id = fs.patient_id
+                      AND pdf.doctor_id = fs.cs_user_id
+                      AND pdf.active IS DISTINCT FROM FALSE
+                      AND pdf.followup_date::DATE = fs.followup_due_date
+                )
+            )
+            SELECT
+                patient_id,
+                patient_name,
+                clinic_id,
+                MAX(followup_day) AS latest_due_day,
+                MAX(overdue_days) AS max_overdue_days,
+                COUNT(*)::INTEGER AS pending_count
+            FROM PendingMilestones
+            GROUP BY patient_id, patient_name, clinic_id
+        """
+
+        self.env.cr.execute(sql, params)
+        rows = self.env.cr.fetchall()
+
+        desired = {}
+        for pid, p_name, cid, latest_due_day, max_overdue_days, pending_count in rows:
+            status_lbl = (
+                f"Day {int(latest_due_day)}, {int(max_overdue_days)}d overdue"
+                if max_overdue_days and max_overdue_days > 0
+                else f"Day {int(latest_due_day)} due today"
+            )
+            desired[pid] = {
+                "tile_id": tile.id,
+                "res_model": "clinic.patient",
+                "res_id": pid,
+                "patient_id": pid,
+                "clinic_id": cid or False,
+                "due_milestone": int(max_overdue_days or 0),
+                "uploaded_count": 0,
+                "reached_count": int(pending_count or 1),
+                "name": f"{p_name} ({status_lbl})",
+                "last_synced": now_dt,
+                "active": True,
+            }
+
+        ex_dom = [("tile_id", "=", tile.id), ("res_model", "=", "clinic.patient")]
+        if patient_ids is not None:
+            ex_dom.append(("patient_id", "in", [int(i) for i in patient_ids if i]))
+        existing_recs = self.sudo().with_context(active_test=False).search(ex_dom)
+        existing_map = {rec.res_id: rec for rec in existing_recs}
+
+        to_archive = existing_recs.browse()
+        for rid, rec in existing_map.items():
+            target = desired.pop(rid, None)
+            if target:
+                rec.write(target)
+            elif rec.active:
+                to_archive |= rec
+
+        if to_archive:
+            to_archive.write({"active": False, "due_milestone": 0, "last_synced": now_dt})
+        if desired:
+            self.sudo().create(list(desired.values()))
+
 class WorkspaceTileRuleExt(models.Model):
     _inherit = "workspace.tile"
 
@@ -954,16 +1148,19 @@ def _trigger_cs_followup_sync(env, patient_ids):
     if not pids:
         return
     tiles = env["workspace.tile"].sudo().search([
-        ("code", "=", "cs_followup_due"),
+        ("code", "in", ("cs_followup_due", "cs_walking_test_due")),
         ("active", "=", True),
     ])
     Match = env["workspace.rule.match"].sudo()
     for tile in tiles:
         try:
             with env.cr.savepoint():
-                Match._sync_cs_followup_rule(tile, patient_ids=pids)
+                if tile.code == "cs_followup_due":
+                    Match._sync_cs_followup_rule(tile, patient_ids=pids)
+                elif tile.code == "cs_walking_test_due":
+                    Match._sync_cs_walking_test_rule(tile, patient_ids=pids)
         except Exception:
-            _logger.exception("my_workspace cs_followup sync failed for tile=%s patients=%s", tile.id, pids)
+            _logger.exception("my_workspace %s sync failed for tile=%s patients=%s", tile.code, tile.id, pids)
 
 
 class PatientDailyFollowupCSRuleHook(models.Model):
@@ -1035,4 +1232,45 @@ class PatientCaseTakingCSFollowupHook(models.Model):
         res = super().unlink()
         if pids:
             _trigger_cs_followup_sync(self.env, pids)
+        return res
+
+
+def _trigger_cs_wt_sync(env, patient_ids):
+    pids = [int(p) for p in set(patient_ids or []) if p]
+    if not pids:
+        return
+    tiles = env["workspace.tile"].sudo().search([
+        ("code", "=", "cs_walking_test_due"),
+        ("active", "=", True),
+    ])
+    Match = env["workspace.rule.match"].sudo()
+    for tile in tiles:
+        try:
+            with env.cr.savepoint():
+                Match._sync_cs_walking_test_rule(tile, patient_ids=pids)
+        except Exception:
+            _logger.exception("my_workspace cs_walking_test_due sync failed for tile=%s patients=%s", tile.id, pids)
+
+
+class PatientWalkingTestCSRuleHook(models.Model):
+    _inherit = "patient.walking_test"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        _trigger_cs_wt_sync(self.env, recs.mapped("patient_id.id"))
+        return recs
+
+    def write(self, vals):
+        old_pids = set(self.mapped("patient_id.id")) if any(k in vals for k in ("patient_id", "walking_test_date", "active")) else set()
+        res = super().write(vals)
+        if any(k in vals for k in ("patient_id", "walking_test_date", "active")):
+            _trigger_cs_wt_sync(self.env, old_pids | set(self.mapped("patient_id.id")))
+        return res
+
+    def unlink(self):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().unlink()
+        if pids:
+            _trigger_cs_wt_sync(self.env, pids)
         return res
