@@ -81,6 +81,9 @@ class WorkspaceRuleMatch(models.Model):
         if src_name == "patient.session" and ev_name == "patient.walking_test":
             self._sync_rs_walking_test_rule(tile, patient_ids=patient_ids)
             return
+        if src_name == "clinic.patient" and ev_name == "patient.case_taking":
+            self._sync_cs_case_taking_rule(tile, patient_ids=patient_ids)
+            return
 
         milestones = sorted({int(x.strip()) for x in (tile.rule_milestones or "").split(",") if x.strip().isdigit()})
         if not milestones:
@@ -401,6 +404,63 @@ class WorkspaceRuleMatch(models.Model):
         if desired:
             self.sudo().create(list(desired.values()))
 
+    def _sync_cs_case_taking_rule(self, tile, patient_ids=None):
+        """CS-only rule: today's IST registrations without active patient_case_taking.
+        Excludes left_without_consultation; includes blank/null treatment_status.
+        """
+        from datetime import datetime
+        import pytz
+
+        today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
+        params = [today_ist]
+        pat_filter = ""
+        if patient_ids:
+            pids = [int(x) for x in patient_ids if x]
+            if not pids:
+                return
+            pat_filter = "AND cp.id = ANY(%s)"
+            params.append(pids)
+
+        sql = f"""
+            SELECT cp.id, cp.base_clinic_id, cp.enroll_date
+            FROM clinic_patient cp
+            WHERE cp.active = TRUE
+              AND cp.enroll_date = %s
+              AND COALESCE(cp.treatment_status, '') <> 'left_without_consultation'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM patient_case_taking pct
+                  WHERE pct.patient_id = cp.id
+                    AND pct.active = TRUE
+              )
+              {pat_filter}
+        """
+        self.env.cr.execute(sql, params)
+        rows = self.env.cr.fetchall()
+        matched_map = {r[0]: (r[1], r[2]) for r in rows}
+
+        existing_dom = [("tile_id", "=", tile.id)]
+        if patient_ids:
+            existing_dom.append(("patient_id", "in", [int(x) for x in patient_ids if x]))
+        existing = self.sudo().search(existing_dom)
+
+        to_unlink = existing.filtered(lambda m: m.patient_id.id not in matched_map)
+        if to_unlink:
+            to_unlink.unlink()
+
+        existing_pids = set(existing.filtered(lambda m: m.patient_id.id in matched_map).mapped("patient_id.id"))
+        to_create = []
+        for pid, (clinic_id, enroll_date) in matched_map.items():
+            if pid not in existing_pids:
+                to_create.append({
+                    "tile_id": tile.id,
+                    "patient_id": pid,
+                    "clinic_id": clinic_id or False,
+                    "due_date": enroll_date or today_ist,
+                })
+        if to_create:
+            self.sudo().create(to_create)
+
 class WorkspaceTileRuleExt(models.Model):
     _inherit = "workspace.tile"
 
@@ -607,4 +667,89 @@ class PatientWalkingTestRuleHook(models.Model):
                         Match._sync_rs_walking_test_rule(tile, patient_ids=list(pids))
                 except Exception:
                     _logger.exception("my_workspace walking test unlink sync failed for tile=%s patients=%s", tile.id, list(pids))
+        return res
+
+
+class PatientCaseTakingRuleHook(models.Model):
+    _inherit = "patient.case_taking"
+
+    def _sync_cs_case_taking(self, extra_pids=None):
+        pids = set(extra_pids or [])
+        if self:
+            pids.update(self.mapped("patient_id.id"))
+        pids.discard(False)
+        if not pids:
+            return
+        tiles = self.env["workspace.tile"].sudo().search([
+            ("code", "=", "cs_case_taking_not_done"),
+            ("active", "=", True),
+        ])
+        Match = self.env["workspace.rule.match"].sudo()
+        for tile in tiles:
+            try:
+                with self.env.cr.savepoint():
+                    Match._sync_cs_case_taking_rule(tile, patient_ids=list(pids))
+            except Exception:
+                _logger.exception("my_workspace case_taking sync failed for tile=%s patients=%s", tile.id, list(pids))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        recs._sync_cs_case_taking()
+        return recs
+
+    def write(self, vals):
+        old_pids = set(self.mapped("patient_id.id")) if ("patient_id" in vals or "active" in vals) else set()
+        res = super().write(vals)
+        if "patient_id" in vals or "active" in vals:
+            self._sync_cs_case_taking(extra_pids=old_pids)
+        return res
+
+    def unlink(self):
+        pids = set(self.mapped("patient_id.id"))
+        res = super().unlink()
+        if pids:
+            tiles = self.env["workspace.tile"].sudo().search([
+                ("code", "=", "cs_case_taking_not_done"),
+                ("active", "=", True),
+            ])
+            Match = self.env["workspace.rule.match"].sudo()
+            for tile in tiles:
+                try:
+                    with self.env.cr.savepoint():
+                        Match._sync_cs_case_taking_rule(tile, patient_ids=list(pids))
+                except Exception:
+                    _logger.exception("my_workspace case_taking unlink sync failed for tile=%s patients=%s", tile.id, list(pids))
+        return res
+
+
+class ClinicPatientCaseTakingRuleHook(models.Model):
+    _inherit = "clinic.patient"
+
+    def _sync_cs_case_taking(self):
+        pids = [p.id for p in self if p.id]
+        if not pids:
+            return
+        tiles = self.env["workspace.tile"].sudo().search([
+            ("code", "=", "cs_case_taking_not_done"),
+            ("active", "=", True),
+        ])
+        Match = self.env["workspace.rule.match"].sudo()
+        for tile in tiles:
+            try:
+                with self.env.cr.savepoint():
+                    Match._sync_cs_case_taking_rule(tile, patient_ids=pids)
+            except Exception:
+                _logger.exception("my_workspace patient case_taking sync failed for tile=%s patients=%s", tile.id, pids)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        recs = super().create(vals_list)
+        recs._sync_cs_case_taking()
+        return recs
+
+    def write(self, vals):
+        res = super().write(vals)
+        if any(k in vals for k in ("enroll_date", "treatment_status", "active", "base_clinic_id")):
+            self._sync_cs_case_taking()
         return res
