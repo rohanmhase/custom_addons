@@ -412,6 +412,7 @@ class WorkspaceRuleMatch(models.Model):
         import pytz
 
         today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
+        now_dt = fields.Datetime.now()
         params = [today_ist]
         pat_filter = ""
         if patient_ids:
@@ -422,7 +423,7 @@ class WorkspaceRuleMatch(models.Model):
             params.append(pids)
 
         sql = f"""
-            SELECT cp.id, cp.base_clinic_id, cp.enroll_date
+            SELECT cp.id, cp.name, cp.base_clinic_id, cp.enroll_date
             FROM clinic_patient cp
             WHERE cp.active = TRUE
               AND cp.enroll_date = %s
@@ -437,29 +438,42 @@ class WorkspaceRuleMatch(models.Model):
         """
         self.env.cr.execute(sql, params)
         rows = self.env.cr.fetchall()
-        matched_map = {r[0]: (r[1], r[2]) for r in rows}
 
-        existing_dom = [("tile_id", "=", tile.id)]
-        if patient_ids:
-            existing_dom.append(("patient_id", "in", [int(x) for x in patient_ids if x]))
-        existing = self.sudo().search(existing_dom)
+        desired = {}
+        for pid, p_name, cid, enroll_date in rows:
+            desired[pid] = {
+                "tile_id": tile.id,
+                "res_model": "clinic.patient",
+                "res_id": pid,
+                "patient_id": pid,
+                "clinic_id": cid or False,
+                "due_milestone": 0,
+                "uploaded_count": 0,
+                "reached_count": 1,
+                "name": f"{p_name} (Case taking pending)",
+                "last_synced": now_dt,
+                "active": True,
+            }
 
-        to_unlink = existing.filtered(lambda m: m.patient_id.id not in matched_map)
-        if to_unlink:
-            to_unlink.unlink()
+        ex_dom = [("tile_id", "=", tile.id), ("res_model", "=", "clinic.patient")]
+        if patient_ids is not None:
+            ex_dom.append(("patient_id", "in", [int(i) for i in patient_ids if i]))
+        existing_recs = self.sudo().with_context(active_test=False).search(ex_dom)
+        existing_map = {rec.res_id: rec for rec in existing_recs}
 
-        existing_pids = set(existing.filtered(lambda m: m.patient_id.id in matched_map).mapped("patient_id.id"))
-        to_create = []
-        for pid, (clinic_id, enroll_date) in matched_map.items():
-            if pid not in existing_pids:
-                to_create.append({
-                    "tile_id": tile.id,
-                    "patient_id": pid,
-                    "clinic_id": clinic_id or False,
-                    "due_date": enroll_date or today_ist,
-                })
-        if to_create:
-            self.sudo().create(to_create)
+        to_archive = existing_recs.browse()
+        for rid, rec in existing_map.items():
+            target = desired.pop(rid, None)
+            if target:
+                rec.write(target)
+            elif rec.active:
+                to_archive |= rec
+
+        if to_archive:
+            to_archive.write({"active": False, "due_milestone": 0, "last_synced": now_dt})
+        if desired:
+            self.sudo().create(list(desired.values()))
+
 
 class WorkspaceTileRuleExt(models.Model):
     _inherit = "workspace.tile"
