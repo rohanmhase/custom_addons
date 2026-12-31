@@ -340,6 +340,21 @@
         </field>
     </record>
 
+    <record id="view_bm_followup_dashboard_tree" model="ir.ui.view">
+        <field name="name">clinic.bm.followup.dashboard.tree</field>
+        <field name="model">bm.followup.log</field>
+
+        <!-- ADD THIS LINE: High priority hides it from standard menus -->
+        <field name="priority" eval="999"/>
+
+        <field name="arch" type="xml">
+            <tree create="false" edit="false" delete="false">
+                <field name="patient_id" string="Patient Name"/>
+                <field name="create_uid" string="Created By"/>
+            </tree>
+        </field>
+    </record>
+
     <record id="action_pet_record" model="ir.actions.act_window">
         <field name="name">PET Tracker</field>
         <field name="res_model">pet.record</field>
@@ -368,7 +383,7 @@
         <field name="name">bm.followup.log.form</field>
         <field name="model">bm.followup.log</field>
         <field name="arch" type="xml">
-            <form string="BM Follow-up Log" create="0">
+            <form string="BM Follow-up Log" create="0" delete="0">
                 <header>
                     <button name="action_back_to_patient" string="Back to Patient" type="object" class="btn-secondary"
                             icon="fa-arrow-left"/>

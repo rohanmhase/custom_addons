@@ -58,6 +58,11 @@ class ClinicDashboard(models.TransientModel):
         compute="_compute_dashboard_counts"
     )
 
+    total_bm_followup = fields.Integer(
+        string="Total BM Followups",
+        compute="_compute_dashboard_counts"
+    )
+
     @api.constrains('from_date', 'to_date')
     def _check_date_range(self):
         for rec in self:
@@ -78,6 +83,7 @@ class ClinicDashboard(models.TransientModel):
                     'total_extensions': 0,
                     'total_case_taking': 0,
                     'total_patient_pitching': 0,
+                    'total_bm_followup': 0,
                 })
                 continue
 
@@ -125,6 +131,12 @@ class ClinicDashboard(models.TransientModel):
             end_of_to_date = datetime.combine(rec.to_date, datetime.max.time())
 
             rec.total_patient_pitching = self.env['patient.pitching'].search_count([
+                ('patient_id.clinic_id', '=', rec.clinic_id.id),
+                ('create_date', '>=', rec.from_date),
+                ('create_date', '<=', end_of_to_date)
+            ])
+
+            rec.total_bm_followup = self.env['bm.followup.log'].search_count([
                 ('patient_id.clinic_id', '=', rec.clinic_id.id),
                 ('create_date', '>=', rec.from_date),
                 ('create_date', '<=', end_of_to_date)
@@ -270,6 +282,24 @@ class ClinicDashboard(models.TransientModel):
             'name': 'Patient Pitching',
             'type': 'ir.actions.act_window',
             'res_model': 'patient.pitching',
+            'view_mode': 'tree,form',
+            'views': [(tree_view_id, 'tree')],
+            'domain': [
+                ('patient_id.clinic_id', '=', self.clinic_id.id),
+                ('create_date', '>=', self.from_date),
+                ('create_date', '<=', end_of_to_date)
+            ],
+            'context': {'create': False, 'open': False, 'edit': False, 'delete': False, 'block_archive': True}
+        }
+
+    def action_view_bm_followup(self):
+        self.ensure_one()
+        tree_view_id = self.env.ref('PET_BM.view_bm_followup_dashboard_tree').id
+        end_of_to_date = datetime.combine(self.to_date, datetime.max.time())
+        return {
+            'name': 'BM Followup',
+            'type': 'ir.actions.act_window',
+            'res_model': 'bm.followup.log',
             'view_mode': 'tree,form',
             'views': [(tree_view_id, 'tree')],
             'domain': [
