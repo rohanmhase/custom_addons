@@ -408,12 +408,13 @@ class WorkspaceRuleMatch(models.Model):
         """CS-only rule: today's IST registrations without active patient_case_taking.
         Excludes left_without_consultation; includes blank/null treatment_status.
         """
-        from datetime import datetime
+        from datetime import date, datetime
         import pytz
 
         today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
+        cutoff_date = date(2026, 12, 1)
         now_dt = fields.Datetime.now()
-        params = [today_ist]
+        params = [cutoff_date, today_ist]
         pat_filter = ""
         if patient_ids:
             pids = [int(x) for x in patient_ids if x]
@@ -426,7 +427,8 @@ class WorkspaceRuleMatch(models.Model):
             SELECT cp.id, cp.name, cp.base_clinic_id, cp.enroll_date
             FROM clinic_patient cp
             WHERE cp.active = TRUE
-              AND cp.enroll_date = %s
+              AND cp.enroll_date >= %s
+              AND cp.enroll_date <= %s
               AND COALESCE(cp.treatment_status, '') <> 'left_without_consultation'
               AND NOT EXISTS (
                   SELECT 1
