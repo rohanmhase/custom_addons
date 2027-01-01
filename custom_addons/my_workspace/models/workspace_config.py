@@ -227,7 +227,7 @@ class WorkspaceTile(models.Model):
         available_clinics = []
         if Clinic is not None and clinic_ids:
             for c in Clinic.sudo().browse(clinic_ids).sorted("name"):
-                available_clinics.append({"id": c.id, "name": c.name})
+                available_clinics.append({"id": c.id, "name": c.display_name_for_tile or c.name})
         active_clinic_id = int(selected_clinic_id) if selected_clinic_id and int(selected_clinic_id) in clinic_ids else False
         effective_clinic_ids = [active_clinic_id] if active_clinic_id else clinic_ids
 
