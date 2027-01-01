@@ -80,6 +80,10 @@ export class MyWorkspaceDashboard extends Component {
                 await this.openExecutiveView();
                 return;
             }
+            if (this.state.execMode && this._execInitDone) {
+                await this.openExecutiveView();
+                return;
+            }
 
             if (data.tiles.length) {
                 const stillExists = data.tiles.some((t) => t.id === this.state.activeTileId);
