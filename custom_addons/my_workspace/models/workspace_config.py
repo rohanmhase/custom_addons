@@ -643,8 +643,13 @@ class WorkspaceTile(models.Model):
             return {"model": "clinic.patient", "columns": cols, "rows": rows, "total": total}
 
         if tab_code == "my_todo":
-            Activity = self.env["mail.activity"]
-            dom = [("user_id", "=", self.env.uid)]
+            Activity = self.env["mail.activity"].sudo() if scope["preview_node_id"] else self.env["mail.activity"]
+            target_uid = (
+                scope["user_node"].user_id.id
+                if (scope["preview_node_id"] and scope["user_node"].user_id)
+                else self.env.uid
+            )
+            dom = [("user_id", "=", target_uid)]
             dept = scope["active_dept"]
             if dept and dept.todo_models:
                 allowed = [m.strip() for m in dept.todo_models.split(",") if m.strip()]
