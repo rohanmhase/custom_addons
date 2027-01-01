@@ -1030,7 +1030,7 @@ class WorkspaceTile(models.Model):
             )
             clinic_rows.append({
                 "clinic_id": cl.id,
-                "clinic_name": cl.name,
+                "clinic_name": cl.display_name_for_tile or cl.name,
                 "total": cl_total,
                 "done": cl_done,
                 "pending": max(0, cl_total - cl_done),
@@ -1233,7 +1233,14 @@ class WorkspaceTile(models.Model):
         return {"ok": True, "owner": f"{new_user.display_name} (Transferred)"}
 
     def _resolve_clinic_name(self, rec, tile=False):
-        """Resolve clinic display name via tile.clinic_field_path or standard fallbacks."""
+        """Resolve clinic display name via tile.clinic_field_path or standard fallbacks,
+        preferring clinic.clinic.display_name_for_tile for shorter tile labels.
+        """
+        def _fmt(clinic):
+            if "display_name_for_tile" in clinic._fields and clinic.display_name_for_tile:
+                return clinic.display_name_for_tile
+            return clinic.display_name
+
         if tile and tile.clinic_field_path:
             val = rec
             for part in tile.clinic_field_path.split("."):
@@ -1243,18 +1250,18 @@ class WorkspaceTile(models.Model):
                     break
                 val = val[part]
             if val:
-                return val.display_name
+                return _fmt(val)
 
         if "base_clinic_id" in rec._fields and rec.base_clinic_id:
-            return rec.base_clinic_id.display_name
+            return _fmt(rec.base_clinic_id)
         if "clinic_id" in rec._fields and rec.clinic_id:
-            return rec.clinic_id.display_name
+            return _fmt(rec.clinic_id)
         if "patient_id" in rec._fields and rec.patient_id:
             pat = rec.patient_id
             if "base_clinic_id" in pat._fields and pat.base_clinic_id:
-                return pat.base_clinic_id.display_name
+                return _fmt(pat.base_clinic_id)
             if "clinic_id" in pat._fields and pat.clinic_id:
-                return pat.clinic_id.display_name
+                return _fmt(pat.clinic_id)
         return False
 
     def action_dry_run_sync(self):
