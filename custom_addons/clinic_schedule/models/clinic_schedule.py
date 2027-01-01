@@ -385,13 +385,15 @@ class ClinicScheduleAppointment(models.Model):
                 y_date = today_ist - timedelta(days=1)
                 y_start_utc = local_tz.localize(datetime.combine(y_date, time(0, 0, 0))).astimezone(pytz.utc).replace(tzinfo=None)
                 y_end_utc = local_tz.localize(datetime.combine(y_date, time(23, 59, 59))).astimezone(pytz.utc).replace(tzinfo=None)
-                unresolved_count = self.sudo().search_count([
+                y_unresolved = self.sudo().search([
                     ('clinic_id', '=', cid),
                     ('slot_type', '=', 'patient'),
                     ('start_datetime', '>=', y_start_utc),
                     ('start_datetime', '<=', y_end_utc),
                     ('attendance_state', 'in', ['scheduled', 'in_progress']),
                 ])
+                y_remaining = self._auto_resolve_transferred_unresolved(y_unresolved)
+                unresolved_count = len(y_remaining)
                 if unresolved_count > 0:
                     raise ValidationError(_(
                         "Mandatory Previous-Day Closure Required: %s patient session(s) from yesterday (%s) are still unclosed or unassigned. "
@@ -1148,6 +1150,47 @@ class ClinicScheduleAppointment(models.Model):
             'status': 'success',
             'message': _("%s removed from slotter (%s).") % (patient_name, reason_label),
         }
+
+    @api.model
+    def _auto_resolve_transferred_unresolved(self, appointments):
+        """Auto-closes unresolved slots as Clinic Issue if the patient moved to another clinic."""
+        remaining = self.env['clinic.schedule.appointment'].browse()
+        for app in appointments:
+            app_sudo = app.sudo()
+            pat = app_sudo.patient_id
+            if pat and pat.clinic_id and app_sudo.clinic_id and pat.clinic_id.id != app_sudo.clinic_id.id:
+                note = f"transferred to {pat.clinic_id.name}"
+                label = f"Clinic Issue ({note})"
+                if 'clinic.schedule.change.log' in self.env:
+                    self.env['clinic.schedule.change.log'].sudo().create({
+                        'appointment_id': app_sudo.id,
+                        'clinic_id': app_sudo.clinic_id.id,
+                        'patient_id': pat.id,
+                        'event_type': 'status_changed',
+                        'old_therapist_id': app_sudo.therapist_id.id if app_sudo.therapist_id else False,
+                        'new_therapist_id': app_sudo.therapist_id.id if app_sudo.therapist_id else False,
+                        'old_start': app_sudo.start_datetime,
+                        'new_start': app_sudo.start_datetime,
+                        'old_state': app_sudo.attendance_state,
+                        'new_state': 'no_show',
+                        'reason': f"{label} (Auto-Resolved: Previous Day Review)",
+                    })
+                write_vals = {
+                    'attendance_state': 'no_show',
+                    'removal_reason': 'clinic_issue',
+                }
+                if 'removal_reason_notes' in app_sudo._fields:
+                    write_vals['removal_reason_notes'] = note
+                app_sudo.with_context(
+                    bypass_past_date_resolution=True,
+                    bypass_matrix_lock=True,
+                ).write(write_vals)
+                app_sudo.message_post(body=_(
+                    "Previous Day Unresolved Auto-Closure: Marked as %s."
+                ) % label)
+            else:
+                remaining |= app
+        return remaining
 
     @api.model
     def action_resolve_yesterday_noshow(self, app_id, noshow_type, doctor_issue_notes=""):
@@ -2251,6 +2294,7 @@ class ClinicScheduleAppointment(models.Model):
             ("start_datetime", "<=", y_end_utc),
             ("attendance_state", "in", ["scheduled", "in_progress"]),
         ], order="start_datetime asc")
+        y_unresolved_raw = self._auto_resolve_transferred_unresolved(y_unresolved_raw)
         yesterday_unresolved = []
         for ya in y_unresolved_raw:
             s_loc = fields.Datetime.context_timestamp(self, ya.start_datetime).strftime('%I:%M %p') if ya.start_datetime else ''
