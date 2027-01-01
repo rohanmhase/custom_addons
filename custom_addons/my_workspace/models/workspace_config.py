@@ -112,7 +112,7 @@ class WorkspaceTile(models.Model):
         for rec in self:
             if rec.source_type != "sql":
                 continue
-            if not self.env.user.has_group("base.group_system"):
+            if not self.env.user.has_group("my_workspace.group_my_workspace_admin"):
                 raise AccessError("Only System Administrators can create or modify SQL-based tiles.")
             q = (rec.sql_query or "").strip()
             if not q:
@@ -126,7 +126,7 @@ class WorkspaceTile(models.Model):
                 raise ValidationError("SQL must bind %(clinic_ids)s to enforce clinic scoping.")
 
     def _check_can_manage_tiles(self):
-        if self.env.user.has_group("base.group_system"):
+        if self.env.user.has_group("my_workspace.group_my_workspace_admin"):
             return
         nodes = self.env["workspace.org.node"].search([("user_id", "=", self.env.uid), ("active", "=", True)])
         rules = self.env["workspace.access.rule"].search([("active", "=", True), ("can_edit_tiles", "=", True)])
@@ -146,7 +146,7 @@ class WorkspaceTile(models.Model):
     def write(self, vals):
         self._check_can_manage_tiles()
         if ("sql_query" in vals or vals.get("source_type") == "sql") and not self.env.user.has_group(
-            "base.group_system"
+            "my_workspace.group_my_workspace_admin"
         ):
             raise AccessError("Only System Administrators can edit SQL tiles.")
         return super().write(vals)
@@ -180,7 +180,7 @@ class WorkspaceTile(models.Model):
     def _resolve_user_scope(self, department_code=False, selected_clinic_id=False, preview_node_id=False):
         Node = self.env["workspace.org.node"]
         Dept = self.env["workspace.department"]
-        is_admin = self.env.user.has_group("base.group_system")
+        is_admin = self.env.user.has_group("my_workspace.group_my_workspace_admin")
         preview_node = (
             Node.browse(int(preview_node_id))
             if (is_admin and preview_node_id and Node.browse(int(preview_node_id)).exists())
@@ -203,9 +203,12 @@ class WorkspaceTile(models.Model):
         if "clinic_ids" in self.env["res.users"]._fields:
             user_clinic_ids = set(subtree_nodes.mapped("user_id.clinic_ids").ids)
         clinic_ids = []
+        is_clinic_admin = self.env.user.has_group("clinic_management.group_clinic_administrator")
+        has_all_clinics_access = (is_admin or is_clinic_admin) and not preview_node
+
         Clinic = self.env.get("clinic.clinic")
         if Clinic is not None:
-            if is_admin and not preview_node and not clinic_codes and not user_clinic_ids:
+            if has_all_clinics_access:
                 clinic_ids = Clinic.sudo().search([]).ids
             elif preview_node and not clinic_codes and not user_clinic_ids:
                 clinic_ids = Clinic.sudo().search([]).ids
@@ -218,7 +221,14 @@ class WorkspaceTile(models.Model):
                     found_ids.update(Clinic.sudo().search(domain).ids)
                 clinic_ids = sorted(found_ids)
 
-        departments = Dept.search([("active", "=", True)])
+        is_pm = self.env.user.has_group("my_workspace.group_my_workspace_pm")
+        all_departments = Dept.search([("active", "=", True)])
+        if is_admin:
+            departments = all_departments
+        else:
+            assigned_dept_ids = set(user_nodes.mapped("department_id").ids)
+            departments = all_departments.filtered(lambda d: d.id in assigned_dept_ids) if assigned_dept_ids else all_departments[:1]
+        has_reports = len(subtree_ids) > len(user_nodes.ids)
         active_dept = (
             departments.filtered(lambda d: d.code == department_code)[:1]
             or (user_nodes[:1].department_id if user_nodes else False)
@@ -240,6 +250,9 @@ class WorkspaceTile(models.Model):
             "departments": departments,
             "active_dept": active_dept,
             "is_admin": is_admin,
+            "is_pm": is_pm,
+            "can_manage_tiles": is_admin or is_pm,
+            "can_see_accountability": is_admin or is_pm or has_reports,
             "preview_node_id": preview_node.id if preview_node else False,
         }
 
@@ -434,6 +447,9 @@ class WorkspaceTile(models.Model):
         return {
             "user_name": active_node.user_id.name if active_node else self.env.user.name,
             "is_admin": scope["is_admin"],
+            "is_pm": scope["is_pm"],
+            "can_manage_tiles": scope["can_manage_tiles"],
+            "can_see_accountability": scope["can_see_accountability"],
             "preview_node_id": scope["preview_node_id"],
             "preview_nodes": preview_nodes,
             "role_label": (active_node.role_level.upper() if active_node else ("ADMIN" if scope["is_admin"] else "STAFF")),
@@ -1183,7 +1199,7 @@ class WorkspaceTile(models.Model):
 
 
     def _can_transfer_tasks(self, preview_node_id=False):
-        if self.env.user.has_group("base.group_system"):
+        if self.env.user.has_group("my_workspace.group_my_workspace_admin"):
             return True
         Node = self.env["workspace.org.node"]
         nodes = Node.browse(int(preview_node_id)) if preview_node_id else Node.search([("user_id", "=", self.env.uid), ("active", "=", True)])

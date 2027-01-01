@@ -146,7 +146,7 @@ class WorkspaceTransferRequest(models.Model):
                     return cand.user_id
 
         # 3. Final safety net: System Admin
-        admin_group = self.env.ref("base.group_system", raise_if_not_found=False)
+        admin_group = self.env.ref("my_workspace.group_my_workspace_admin", raise_if_not_found=False)
         if admin_group:
             admin = admin_group.users.filtered(lambda u: u.active and u.id != user.id)[:1]
             if admin:
@@ -163,7 +163,7 @@ class WorkspaceTransferRequest(models.Model):
             raise UserError(_("Task assignment not found."))
 
         user = self.env.user
-        is_admin = user.has_group("base.group_system")
+        is_admin = user.has_group("my_workspace.group_my_workspace_admin")
         if not is_admin and assignment.owner_user_id != user:
             raise AccessError(_("You can only request transfer for your own To-Do."))
 
@@ -202,7 +202,7 @@ class WorkspaceTransferRequest(models.Model):
         self.cron_expire_pending_requests()
         if self.state != "pending":
             raise UserError(_("This transfer request is no longer pending (status: %s).") % self.state)
-        if self.env.user != self.approver_id and not self.env.user.has_group("base.group_system"):
+        if self.env.user != self.approver_id and not self.env.user.has_group("my_workspace.group_my_workspace_admin"):
             raise AccessError(_("Only the assigned approver (%s) can approve this request.") % self.approver_id.name)
 
         assignment = self.assignment_id.sudo()
@@ -229,7 +229,7 @@ class WorkspaceTransferRequest(models.Model):
         self.cron_expire_pending_requests()
         if self.state != "pending":
             raise UserError(_("This transfer request is no longer pending (status: %s).") % self.state)
-        if self.env.user != self.approver_id and not self.env.user.has_group("base.group_system"):
+        if self.env.user != self.approver_id and not self.env.user.has_group("my_workspace.group_my_workspace_admin"):
             raise AccessError(_("Only the assigned approver (%s) can reject this request.") % self.approver_id.name)
 
         self.write({
