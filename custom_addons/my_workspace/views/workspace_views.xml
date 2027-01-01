@@ -114,6 +114,7 @@
                                    placeholder="e.g. Payment or extension plan entered"/>
                             <field name="is_recurring" string="Repeat Reminder Automatically"/>
                             <field name="repeat_every_days" string="Repeat Every (Days)" invisible="not is_recurring"/>
+                            <field name="row_action_method" string="Open Tab Action (Optional)" placeholder="e.g. action_open_case_taking, action_open_pitching"/>
                             <field name="force_modal" string="Open In Pop-Up Window"/>
                         </group>
                     </group>
@@ -155,7 +156,6 @@
                                 <group>
                                     <field name="auto_done_domain"/>
                                     <field name="anchor_date_field" invisible="not is_recurring"/>
-                                    <field name="row_action_method"/>
                                 </group>
                             </group>
                             <group string="Read-Only SQL (System Admin Only)" invisible="source_type != 'sql'">
