@@ -13,7 +13,8 @@
             <tree editable="bottom">
                 <field name="user_id" string="Person"/>
                 <field name="name" string="Job Title"/>
-                <field name="department_id" string="Department"/>
+                <field name="department_id" string="Primary Dept"/>
+                <field name="department_ids" string="All Depts" widget="many2many_tags"/>
                 <field name="role_level" string="Level"/>
                 <field name="parent_id" string="Reports To"/>
                 <field name="clinic_code" string="Clinic"/>

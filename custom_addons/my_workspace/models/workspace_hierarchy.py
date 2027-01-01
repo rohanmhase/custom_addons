@@ -40,7 +40,15 @@ class WorkspaceOrgNode(models.Model):
 
     name = fields.Char(string="Role / Clinic Title", required=True)
     user_id = fields.Many2one("res.users", string="Assigned User", required=True, index=True)
-    department_id = fields.Many2one("workspace.department", string="Department", required=True, index=True)
+    department_id = fields.Many2one("workspace.department", string="Primary Department", required=True, index=True)
+    department_ids = fields.Many2many(
+        "workspace.department",
+        "workspace_org_node_department_rel",
+        "node_id",
+        "department_id",
+        string="All Assigned Departments",
+        help="Assign multiple departments (e.g. for Program Managers) so they can switch between them.",
+    )
     role_level = fields.Selection(
         [
             ("head", "Head"),

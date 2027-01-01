@@ -226,7 +226,7 @@ class WorkspaceTile(models.Model):
         if is_admin:
             departments = all_departments
         else:
-            assigned_dept_ids = set(user_nodes.mapped("department_id").ids)
+            assigned_dept_ids = set(user_nodes.mapped("department_id").ids) | set(user_nodes.mapped("department_ids").ids)
             departments = all_departments.filtered(lambda d: d.id in assigned_dept_ids) if assigned_dept_ids else all_departments[:1]
         has_reports = len(subtree_ids) > len(user_nodes.ids)
         active_dept = (
