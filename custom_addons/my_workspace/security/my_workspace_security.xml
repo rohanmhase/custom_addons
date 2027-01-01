@@ -15,7 +15,7 @@
         <field name="name">Workspace Tile: Assigned Dept Scope</field>
         <field name="model_id" ref="model_workspace_tile"/>
         <field name="groups" eval="[(4, ref('my_workspace.group_my_workplace_user')), (4, ref('my_workspace.group_my_workspace_pm'))]"/>
-        <field name="domain_force">[('department_ids', 'in', user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_id').ids)]</field>
+        <field name="domain_force">[('department_ids', 'in', (user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_id').ids + user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_ids').ids))]</field>
     </record>
 
     <record id="rule_ws_tile_admin" model="ir.rule">
@@ -30,7 +30,7 @@
         <field name="name">Workspace Org Node: PM Dept Scope</field>
         <field name="model_id" ref="model_workspace_org_node"/>
         <field name="groups" eval="[(4, ref('my_workspace.group_my_workspace_pm'))]"/>
-        <field name="domain_force">[('department_id', 'in', user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_id').ids)]</field>
+        <field name="domain_force">[('department_id', 'in', (user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_id').ids + user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_ids').ids))]</field>
     </record>
 
     <record id="rule_ws_org_node_admin" model="ir.rule">
@@ -45,7 +45,7 @@
         <field name="name">Workspace Task Assignment: Assigned Dept Scope</field>
         <field name="model_id" ref="model_workspace_task_assignment"/>
         <field name="groups" eval="[(4, ref('my_workspace.group_my_workplace_user')), (4, ref('my_workspace.group_my_workspace_pm'))]"/>
-        <field name="domain_force">['|', ('tile_id.department_ids', 'in', user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_id').ids), ('owner_id', '=', user.id)]</field>
+        <field name="domain_force">['|', ('tile_id.department_ids', 'in', (user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_id').ids + user.env['workspace.org.node'].sudo().search([('user_id', '=', user.id), ('active', '=', True)]).mapped('department_ids').ids)), ('owner_id', '=', user.id)]</field>
     </record>
 
     <record id="rule_ws_task_assignment_admin" model="ir.rule">
