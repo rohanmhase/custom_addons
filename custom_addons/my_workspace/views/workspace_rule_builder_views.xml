@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_workspace_tile_form_rule_builder" model="ir.ui.view">
+        <field name="name">workspace.tile.form.rule.builder</field>
+        <field name="model">workspace.tile</field>
+        <field name="inherit_id" ref="my_workspace.view_workspace_tile_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Rule Builder (Beta)" name="rule_builder">
+                    <div class="mb-2">
+                        <button name="action_preview_generic_rule" type="object"
+                                string="Preview (Dry Run)" class="btn-secondary me-2"
+                                invisible="rule_mode == 'none'"/>
+                        <button name="action_sync_generic_rule" type="object"
+                                string="Sync Now" class="btn-primary"
+                                invisible="rule_mode == 'none'"/>
+                    </div>
+                    <group>
+                        <group string="Rule Mode &amp; Cohort">
+                            <field name="rule_mode"/>
+                            <field name="rule_cutoff_date" invisible="rule_mode == 'none'"/>
+                            <field name="rule_exclude_statuses" invisible="rule_mode == 'none'"/>
+                            <field name="rule_min_sessions" invisible="rule_mode == 'none'"/>
+                        </group>
+                        <group string="Anchor &amp; Cadence" invisible="rule_mode == 'none'">
+                            <field name="rule_anchor_model_id"/>
+                            <field name="rule_anchor_date_field"/>
+                            <field name="rule_anchor_agg"/>
+                            <field name="rule_day_zero_mode"/>
+                            <field name="rule_interval_days" invisible="rule_mode == 'missing_record'"/>
+                            <field name="rule_include_day1" invisible="rule_mode != 'recurring_interval'"/>
+                        </group>
+                    </group>
+                    <group invisible="rule_mode == 'none'">
+                        <group string="Completion Evidence">
+                            <field name="rule_evidence_model_id"/>
+                            <field name="rule_evidence_date_field" invisible="rule_evidence_match_mode == 'any_active'"/>
+                            <field name="rule_evidence_match_mode"/>
+                            <field name="rule_evidence_require_owner_match"/>
+                            <field name="rule_evidence_user_field" invisible="not rule_evidence_require_owner_match"/>
+                        </group>
+                        <group string="Owner &amp; Label">
+                            <field name="rule_owner_mode"/>
+                            <field name="rule_owner_model_id" invisible="rule_owner_mode != 'latest_record'"/>
+                            <field name="rule_owner_user_field" invisible="rule_owner_mode == 'none'"/>
+                            <field name="rule_owner_order_field" invisible="rule_owner_mode != 'latest_record'"/>
+                            <field name="rule_label_template"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
