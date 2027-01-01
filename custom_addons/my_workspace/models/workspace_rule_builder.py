@@ -65,6 +65,10 @@ class WorkspaceTileRuleBuilder(models.Model):
         string="Anchor Aggregation",
         default="min",
     )
+    rule_anchor_positive_field = fields.Char(
+        string="Anchor Must Have Positive Field",
+        help="Optional numeric field on Anchor Model that must be > 0 (e.g. total_sessions).",
+    )
     rule_day_zero_mode = fields.Selection(
         [("day_1", "Anchor Date = Day 1"), ("day_0", "Anchor Date = Day 0")],
         string="Day Counter Base",
@@ -251,6 +255,7 @@ class WorkspaceTileRuleBuilder(models.Model):
                     WHERE {active_cond}
                       AND a.{date_col} IS NOT NULL
                       AND a.{date_col}::DATE <= p.today_dt
+                      {pos_cond}
                     GROUP BY a.patient_id
                 ),
             """).format(
@@ -258,6 +263,16 @@ class WorkspaceTileRuleBuilder(models.Model):
                 date_col=anchor_date_col,
                 tbl=anchor_tbl,
                 active_cond=anchor_active_cond,
+                pos_cond=(
+                    sql.SQL("AND COALESCE(a.{pcol}, 0) > 0").format(
+                        pcol=sql.Identifier(self.rule_anchor_positive_field.strip())
+                    )
+                    if (
+                        self.rule_anchor_positive_field
+                        and self.rule_anchor_positive_field.strip() in anchor_model._fields
+                    )
+                    else sql.SQL("")
+                ),
             )
 
         # Owner CTE
