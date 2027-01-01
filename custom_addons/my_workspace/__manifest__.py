@@ -8,6 +8,7 @@
     "data": [
         "data/workspace_rule_engine_cron.xml",
         "data/workspace_cron.xml",
+        "security/my_workspace_groups.xml",
         "security/ir.model.access.csv",
         "data/workspace_seed.xml",
         "views/workspace_views.xml",

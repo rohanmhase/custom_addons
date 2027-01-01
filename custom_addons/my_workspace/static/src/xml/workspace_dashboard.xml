@@ -8,7 +8,7 @@
                     <div class="ws-tab-strip">
                         <button type="button"
                                 t-att-class="'ws-tab-btn ' + (state.execMode ? 'active' : '')"
-                                t-on-click="openExecutiveView">
+                                t-if="state.bootstrap.can_see_accountability" t-on-click="openExecutiveView">
                             Accountability
                         </button>
                         <t t-foreach="state.bootstrap.tabs" t-as="tab" t-key="tab.id">
@@ -24,13 +24,13 @@
                             <t t-esc="state.bootstrap.role_label"/>: <t t-esc="state.bootstrap.user_name"/>
                         </span>
                         <button type="button" class="ws-btn-dark" t-on-click="refreshAll">Refresh</button>
-                        <button type="button" class="ws-btn-dark" t-if="state.bootstrap.is_admin" t-on-click="openTileSetup">Configure Tiles</button>
-                        <button type="button" class="ws-btn-accent" t-if="state.bootstrap.is_admin" t-on-click="openHierarchySetup">Org Tree</button>
+                        <button type="button" class="ws-btn-dark" t-if="state.bootstrap.can_manage_tiles" t-on-click="openTileSetup">Configure Tiles</button>
+                        <button type="button" class="ws-btn-accent" t-if="state.bootstrap.can_manage_tiles" t-on-click="openHierarchySetup">Org Tree</button>
                     </div>
                 </div>
                 <div class="ws-filter-row">
                     <!-- PHASE 22: DEPT LOCKED FOR NON-ADMIN -->
-                    <div class="ws-filter-group" t-if="state.bootstrap.is_admin">
+                    <div class="ws-filter-group" t-if="state.bootstrap.departments and state.bootstrap.departments.length">
                         <label class="ws-filter-label">Dept</label>
                         <select t-if="state.bootstrap.departments.length &gt; 1"
                                 class="form-select form-select-sm ws-dept-select"

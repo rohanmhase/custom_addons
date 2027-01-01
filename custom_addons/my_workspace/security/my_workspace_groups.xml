@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_my_workspace" model="ir.module.category">
+        <field name="name">My Workspace</field>
+        <field name="description">Access rights for the My Workspace dashboard and transfer requests.</field>
+        <field name="sequence">50</field>
+        <field name="visible" eval="True"/>
+    </record>
+
+    <!-- Level 1: User (keeps existing XML ID so current users retain access) -->
+    <record id="group_my_workplace_user" model="res.groups">
+        <field name="name">User</field>
+        <field name="category_id" ref="module_category_my_workspace"/>
+        <field name="comment">Sees own To-Do, assigned department/clinic queues, and creates transfer requests.</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+
+    <!-- Level 2: Project Manager -->
+    <record id="group_my_workspace_pm" model="res.groups">
+        <field name="name">Project Manager</field>
+        <field name="category_id" ref="module_category_my_workspace"/>
+        <field name="comment">Manages tiles, org tree, and rule syncs within assigned departments and clinics.</field>
+        <field name="implied_ids" eval="[(4, ref('my_workspace.group_my_workplace_user'))]"/>
+    </record>
+
+    <!-- Level 3: My Workspace Admin (standalone from base.group_system) -->
+    <record id="group_my_workspace_admin" model="res.groups">
+        <field name="name">Admin</field>
+        <field name="category_id" ref="module_category_my_workspace"/>
+        <field name="comment">Full unrestricted access to My Workspace across all departments and clinics.</field>
+        <field name="implied_ids" eval="[(4, ref('my_workspace.group_my_workspace_pm'))]"/>
+    </record>
+</odoo>

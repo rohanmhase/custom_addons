@@ -35,7 +35,7 @@
                 <field name="sequence" widget="handle"/>
                 <field name="name" string="Department Name"/>
                 <field name="code" string="Short Code"/>
-                <field name="todo_models" string="My To-Do Filter (Admin)" groups="base.group_system"
+                <field name="todo_models" string="My To-Do Filter (Admin)" groups="my_workspace.group_my_workspace_admin"
                        placeholder="e.g. clinic.patient,pet.record,bm.followup.log"/>
                 <field name="active" string="Active"/>
             </tree>
@@ -57,8 +57,8 @@
                 <field name="department_id" string="Department"/>
                 <field name="name" string="Tab Label"/>
                 <field name="tab_type" string="What It Shows"/>
-                <field name="code" string="Code" groups="base.group_system"/>
-                <field name="target_ref" string="Link Target" groups="base.group_system"/>
+                <field name="code" string="Code" groups="my_workspace.group_my_workspace_admin"/>
+                <field name="target_ref" string="Link Target" groups="my_workspace.group_my_workspace_admin"/>
                 <field name="active" string="Active"/>
             </tree>
         </field>
@@ -141,7 +141,7 @@
                                 </tree>
                             </field>
                         </page>
-                        <page string="Advanced (Admin Only)" groups="base.group_system">
+                        <page string="Advanced (Admin Only)" groups="my_workspace.group_my_workspace_admin">
                             <group>
                                 <group>
                                     <field name="code"/>
@@ -237,7 +237,7 @@
     <menuitem id="menu_my_workspace_sla" name="Escalation Rules" parent="menu_my_workspace_setup" sequence="40" action="action_workspace_sla_rules"/>
     <menuitem id="menu_my_workspace_tabs" name="Top Menu Tabs" parent="menu_my_workspace_setup" sequence="50" action="action_workspace_tabs"/>
 
-    <menuitem id="menu_my_workspace_advanced" name="Advanced (Admin)" parent="menu_my_workspace_setup" sequence="90" groups="base.group_system"/>
+    <menuitem id="menu_my_workspace_advanced" name="Advanced (Admin)" parent="menu_my_workspace_setup" sequence="90" groups="my_workspace.group_my_workspace_admin"/>
     <menuitem id="menu_my_workspace_access" name="Access Rules" parent="menu_my_workspace_advanced" sequence="10" action="action_workspace_access_rules"/>
     <menuitem id="menu_my_workspace_cards" name="Metabase Reports" parent="menu_my_workspace_advanced" sequence="20" action="action_workspace_metabase_cards"/>
     <menuitem id="menu_my_workspace_mb_conn" name="Metabase Connection" parent="menu_my_workspace_advanced" sequence="30" action="action_workspace_metabase_config"/>
