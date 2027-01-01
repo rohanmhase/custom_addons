@@ -693,6 +693,22 @@ class WorkspaceTile(models.Model):
             getattr(tile, "rule_evidence_dept_value", False)
             or (tile.department_ids[:1].code if tile.department_ids else False)
         )
+
+        # Unwrap workspace.rule.match to its linked patient for row actions
+        target = rec
+        if tile.res_model == "workspace.rule.match" and getattr(rec, "patient_id", False):
+            target = rec.patient_id
+
+        if tile.row_action_method:
+            ctx_target = target.with_context(workspace_department_code=dept_code) if dept_code else target
+            method = getattr(ctx_target, tile.row_action_method, None)
+            if callable(method):
+                action = method()
+                if isinstance(action, dict):
+                    if tile.force_modal and action.get("type") == "ir.actions.act_window":
+                        action["target"] = "new"
+                    return action
+
         action = {
             "type": "ir.actions.act_window",
             "name": rec.display_name,
