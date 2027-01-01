@@ -51,6 +51,11 @@ class WorkspaceTileRuleBuilder(models.Model):
         help="Comma-separated normalized keys (lowercase, alphanumeric only).",
     )
     rule_min_sessions = fields.Integer(string="Min Cumulative Enrolled Sessions", default=0)
+    rule_cap_at_total_sessions = fields.Boolean(
+        string="Cap Due Day at Total Enrolled Sessions",
+        default=False,
+        help="Stop generating recurring_interval follow-ups once current day exceeds SUM(total_sessions).",
+    )
 
     # 2. Anchor & Cadence
     rule_anchor_model_id = fields.Many2one("ir.model", string="Anchor Model", ondelete="set null")
@@ -204,10 +209,13 @@ class WorkspaceTileRuleBuilder(models.Model):
         cohort_extra_sql = sql.SQL(" ").join(cohort_extra)
 
         # Optional min cumulative enrolled sessions
-        if min_sessions > 0:
+        need_sessions = min_sessions > 0 or bool(self.rule_cap_at_total_sessions)
+        if need_sessions:
             enroll_filter_cte = sql.SQL("""
                 SessionFilter AS (
-                    SELECT pe.patient_id
+                    SELECT
+                        pe.patient_id,
+                        SUM(COALESCE(pe.total_sessions, 0))::INTEGER AS total_enrolled_sessions
                     FROM patient_enrollment pe
                     JOIN Patients p ON pe.patient_id = p.patient_id
                     WHERE COALESCE(pe.active, TRUE) = TRUE
@@ -377,6 +385,7 @@ class WorkspaceTileRuleBuilder(models.Model):
                     JOIN AnchorBase ab ON ab.patient_id = p.patient_id
                     LEFT JOIN OwnerBase ob ON ob.patient_id = p.patient_id
                     WHERE (p.today_dt - ab.anchor_dt + {day_off}) >= 1
+                      {cap_cond}
                       AND {day1_cond}
                 )
                 SELECT c.patient_id, c.patient_name, c.clinic_id, c.owner_user_id,
@@ -386,6 +395,11 @@ class WorkspaceTileRuleBuilder(models.Model):
             """).format(
                 day_off=day_offset,
                 enroll_join=enroll_join_sql,
+                cap_cond=(
+                    sql.SQL("AND (p.today_dt - ab.anchor_dt + {day_off}) <= sf.total_enrolled_sessions").format(day_off=day_offset)
+                    if self.rule_cap_at_total_sessions
+                    else sql.SQL("")
+                ),
                 day1_cond=day1_sql,
                 ev_check=evidence_not_exists,
             )
