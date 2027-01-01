@@ -28,6 +28,8 @@
                                readonly="1"
                                options="{'no_create': True, 'no_open': True}"/>
 
+                        <field name="department_code" readonly="1"/>
+
                         <field name="pitching_type"
                                widget="radio"
                                options="{'horizontal': true}"/>
@@ -44,6 +46,7 @@
                                nolabel="1">
                             <tree create="false" edit="false" delete="false">
                                 <field name="create_date" string="Date"/>
+                                <field name="department_code" string="Dept"/>
                                 <field name="pitching_type" string="Pitching Type"/>
                                 <field name="remarks" string="Remarks"/>
                                 <field name="create_uid" string="Created By"/>

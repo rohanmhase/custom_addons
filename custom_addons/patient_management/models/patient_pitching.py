@@ -27,6 +27,29 @@ class PatientPitching(models.Model):
         string='Remarks'
     )
 
+    def _default_department_code(self):
+        ctx_code = self.env.context.get('default_department_code')
+        if ctx_code in ('RS', 'CS', 'BM'):
+            return ctx_code
+        if 'workspace.org.node' in self.env:
+            node = self.env['workspace.org.node'].sudo().search(
+                [('user_id', '=', self.env.uid), ('active', '=', True)], limit=1
+            )
+            if node and node.department_id and node.department_id.code in ('RS', 'CS', 'BM'):
+                return node.department_id.code
+        return False
+
+    department_code = fields.Selection(
+        [
+            ('RS', 'RS'),
+            ('CS', 'CS'),
+            ('BM', 'BM'),
+        ],
+        string='Department',
+        index=True,
+        default=_default_department_code,
+    )
+
     pitching_history_ids = fields.One2many(
         related='patient_id.pitching_ids',
         string='Pitching History',

@@ -37,6 +37,7 @@ class WorkspaceTileRuleBuilder(models.Model):
             ("missing_record", "Missing Record (One-Time Gap)"),
             ("recurring_interval", "Recurring Interval (Every N Days)"),
             ("milestone_series", "Milestone Series (Due Today + Overdue)"),
+            ("stage_evidence", "Stage Evidence (Dept + Type Independent)"),
         ],
         string="Rule Mode",
         default="none",
@@ -92,6 +93,20 @@ class WorkspaceTileRuleBuilder(models.Model):
     )
     rule_evidence_require_owner_match = fields.Boolean(string="Require Evidence By Assigned Owner", default=False)
     rule_evidence_user_field = fields.Char(string="Evidence User Field", default="doctor_id")
+    rule_evidence_dept_field = fields.Char(
+        string="Evidence Dept Field",
+        default="department_code",
+        help="Field on Evidence Model holding the department code (e.g. department_code).",
+    )
+    rule_evidence_dept_value = fields.Char(
+        string="Evidence Dept Value",
+        help="Required department code to clear this tile (e.g. RS, CS, BM).",
+    )
+    rule_evidence_stage_field = fields.Char(
+        string="Evidence Stage/Type Field",
+        default="pitching_type",
+        help="Field on Evidence Model matched against the active stage (e.g. soft / hard).",
+    )
 
     # 4. Dynamic Owner Resolution
     rule_owner_mode = fields.Selection(
@@ -171,6 +186,9 @@ class WorkspaceTileRuleBuilder(models.Model):
         self.ensure_one()
         if self.rule_mode == "none":
             return []
+
+        if self.rule_mode == "stage_evidence":
+            return self._evaluate_stage_evidence_rule(patient_ids=patient_ids)
 
         today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
         cutoff_dt = self.rule_cutoff_date or date(2026, 12, 1)
@@ -516,6 +534,89 @@ class WorkspaceTileRuleBuilder(models.Model):
                 "due_milestone": int(overdue_days if self.rule_mode == "milestone_series" else (cur_day or 0)),
                 "reached_count": int(pending_cnt or 1),
                 "name": label,
+            })
+        return out
+
+    def _evaluate_stage_evidence_rule(self, patient_ids=None):
+        """Evaluate Soft/Hard Pitch stage independently per department."""
+        self.ensure_one()
+        cutoff_dt = self.rule_cutoff_date or date(2026, 12, 1)
+        ev_model_name = self.rule_evidence_model_id.model if self.rule_evidence_model_id else "patient.pitching"
+        ev_model = self.env[ev_model_name]
+        ev_tbl = sql.Identifier(ev_model._table)
+        dept_col = sql.Identifier((self.rule_evidence_dept_field or "department_code").strip())
+        stage_col = sql.Identifier((self.rule_evidence_stage_field or "pitching_type").strip())
+        dept_val = (self.rule_evidence_dept_value or "").strip()
+
+        params = [cutoff_dt]
+        pat_filter = sql.SQL("")
+        if patient_ids is not None:
+            pids = [int(i) for i in patient_ids if i]
+            if not pids:
+                return []
+            pat_filter = sql.SQL("AND cp.id = ANY(%s)")
+            params.append(pids)
+
+        if dept_val:
+            dept_cond = sql.SQL("AND ev.{dept_col} = %s").format(dept_col=dept_col)
+            params.append(dept_val)
+        else:
+            dept_cond = sql.SQL("")
+
+        query = sql.SQL("""
+            WITH Staged AS (
+                SELECT
+                    cp.id AS patient_id,
+                    cp.name AS patient_name,
+                    cp.base_clinic_id AS clinic_id,
+                    cp.remaining_sessions,
+                    cp.total_sessions,
+                    CASE
+                        WHEN cp.remaining_sessions = 1 THEN 'hard'
+                        WHEN (cp.total_sessions = 5 AND cp.remaining_sessions = 3)
+                          OR (COALESCE(cp.total_sessions, 0) != 5 AND cp.remaining_sessions = 5)
+                        THEN 'soft'
+                        ELSE NULL
+                    END AS stage
+                FROM clinic_patient cp
+                WHERE cp.active = TRUE
+                  AND cp.patient_status = 'active'
+                  AND cp.enroll_date >= %s
+                  {pat_filter}
+            )
+            SELECT
+                s.patient_id,
+                s.patient_name,
+                s.clinic_id,
+                s.stage,
+                s.remaining_sessions
+            FROM Staged s
+            WHERE s.stage IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM {ev_tbl} ev
+                  WHERE ev.patient_id = s.patient_id
+                    AND ev.{stage_col} = s.stage
+                    {dept_cond}
+              )
+        """).format(
+            pat_filter=pat_filter,
+            ev_tbl=ev_tbl,
+            stage_col=stage_col,
+            dept_cond=dept_cond,
+        )
+
+        self.env.cr.execute(query, params)
+        out = []
+        for pid, p_name, cid, stage, rem in self.env.cr.fetchall():
+            stage_lbl = "Hard Pitch" if stage == "hard" else "Soft Pitch"
+            out.append({
+                "patient_id": pid,
+                "clinic_id": cid or False,
+                "owner_user_id": False,
+                "due_milestone": int(rem or 0),
+                "reached_count": 1,
+                "name": f"{p_name or ''} ({stage_lbl})",
             })
         return out
 

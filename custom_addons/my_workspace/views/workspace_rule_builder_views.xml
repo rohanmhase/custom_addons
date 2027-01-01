@@ -23,7 +23,7 @@
                             <field name="rule_min_sessions" invisible="rule_mode == 'none'"/>
                             <field name="rule_cap_at_total_sessions" invisible="rule_mode != 'recurring_interval'"/>
                         </group>
-                        <group string="Anchor &amp; Cadence" invisible="rule_mode == 'none'">
+                        <group string="Anchor &amp; Cadence" invisible="rule_mode in ('none', 'stage_evidence')">
                             <field name="rule_anchor_model_id"/>
                             <field name="rule_anchor_date_field"/>
                             <field name="rule_anchor_agg"/>
@@ -40,6 +40,9 @@
                             <field name="rule_evidence_match_mode"/>
                             <field name="rule_evidence_require_owner_match"/>
                             <field name="rule_evidence_user_field" invisible="not rule_evidence_require_owner_match"/>
+                            <field name="rule_evidence_dept_field" invisible="rule_mode != 'stage_evidence'"/>
+                            <field name="rule_evidence_dept_value" invisible="rule_mode != 'stage_evidence'"/>
+                            <field name="rule_evidence_stage_field" invisible="rule_mode != 'stage_evidence'"/>
                         </group>
                         <group string="Owner &amp; Label">
                             <field name="rule_owner_mode"/>
