@@ -101,7 +101,7 @@ class WorkspaceTile(models.Model):
         string="Row Click Method",
         help="Method on target model, e.g. action_open_pitching, action_open_bm_followup",
     )
-    force_modal = fields.Boolean(string="Open Row Action in Modal", default=True)
+    force_modal = fields.Boolean(string="Open Row Action in Modal", default=False)
 
     column_ids = fields.One2many("workspace.tile.column", "tile_id", string="Table Columns")
     sla_rule_ids = fields.One2many("workspace.sla.rule", "tile_id", string="SLA / Escalation Rules")
@@ -561,6 +561,13 @@ class WorkspaceTile(models.Model):
                 else:
                     col_meta = [pitch_col] + list(col_meta)
 
+        if not any(c["key"] in ("__clinic_name", "clinic_id", "base_clinic_id") for c in col_meta):
+            clinic_col = {"key": "__clinic_name", "label": "Clinic", "display_type": "text"}
+            if col_meta and col_meta[0]["key"] in ("name", "display_name"):
+                col_meta = [col_meta[0], clinic_col] + col_meta[1:]
+            else:
+                col_meta = [clinic_col] + list(col_meta)
+
         # Match active SLA rules (tile-specific first, fallback to global)
         sla_rules = self.env["workspace.sla.rule"].search(
             [("active", "=", True), "|", ("tile_id", "=", tile.id), ("tile_id", "=", False)],
@@ -583,6 +590,8 @@ class WorkspaceTile(models.Model):
                         val = "Soft Pitch"
                     else:
                         val = ""
+                elif c["key"] == "__clinic_name":
+                    val = self._resolve_clinic_name(rec, tile)
                 else:
                     val = rec[c["key"]] if c["key"] in rec._fields else False
                 if hasattr(val, "display_name"):
@@ -726,8 +735,8 @@ class WorkspaceTile(models.Model):
             if callable(method):
                 action = method()
                 if isinstance(action, dict):
-                    if tile.force_modal and action.get("type") == "ir.actions.act_window":
-                        action["target"] = "new"
+                    if action.get("type") == "ir.actions.act_window":
+                        action["target"] = "new" if tile.force_modal else "current"
                     return action
 
         action = {
