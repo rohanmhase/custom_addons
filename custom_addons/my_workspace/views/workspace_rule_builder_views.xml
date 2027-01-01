@@ -21,11 +21,13 @@
                             <field name="rule_cutoff_date" invisible="rule_mode == 'none'"/>
                             <field name="rule_exclude_statuses" invisible="rule_mode == 'none'"/>
                             <field name="rule_min_sessions" invisible="rule_mode == 'none'"/>
+                            <field name="rule_cap_at_total_sessions" invisible="rule_mode != 'recurring_interval'"/>
                         </group>
                         <group string="Anchor &amp; Cadence" invisible="rule_mode == 'none'">
                             <field name="rule_anchor_model_id"/>
                             <field name="rule_anchor_date_field"/>
                             <field name="rule_anchor_agg"/>
+                            <field name="rule_anchor_positive_field"/>
                             <field name="rule_day_zero_mode"/>
                             <field name="rule_interval_days" invisible="rule_mode == 'missing_record'"/>
                             <field name="rule_include_day1" invisible="rule_mode != 'recurring_interval'"/>
