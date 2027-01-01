@@ -147,6 +147,19 @@ class Patient(models.Model):
         help="Existing registered patient confirmed by this patient as the person who referred them.",
     )
 
+    completed_sessions = fields.Integer(
+        string="Completed Sessions",
+        compute="_compute_completed_sessions",
+        store=True
+    )
+
+    @api.depends('total_sessions', 'remaining_sessions')
+    def _compute_completed_sessions(self):
+        for rec in self:
+            rec.completed_sessions = (
+                    rec.total_sessions - rec.remaining_sessions
+            )
+
     @api.model
     def name_search(self, name='', args=None, operator='ilike', limit=100):
         if not self.env.context.get('global_referral_search'):

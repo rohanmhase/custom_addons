@@ -24,8 +24,16 @@ class PatientPitching(models.Model):
     )
 
     remarks = fields.Text(
-        string='Remarks'
+        string='Pitch', required=True,)
+
+    patient_remarks = fields.Text(
+        string='Patient Remark',
     )
+
+    pitching_outcome = fields.Selection([
+        ('positive', 'Green'),
+        ('neutral', 'Amber'),
+        ('negative', 'Red'),], string='Pitching Outcome', required=True)
 
     def _default_department_code(self):
         ctx_code = self.env.context.get('default_department_code')
