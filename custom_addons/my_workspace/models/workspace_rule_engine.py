@@ -71,6 +71,9 @@ class WorkspaceRuleMatch(models.Model):
 
     @api.model
     def _sync_single_rule(self, tile, patient_ids=None):
+        if getattr(tile, "rule_mode", "none") != "none":
+            tile._sync_generic_rule(patient_ids=patient_ids)
+            return
         src_name = (tile.rule_source_model or "").strip()
         ev_name = (tile.rule_evidence_model or "").strip()
         if not src_name or not ev_name or src_name not in self.env or ev_name not in self.env:
