@@ -1030,7 +1030,7 @@ class WorkspaceTile(models.Model):
             )
             clinic_rows.append({
                 "clinic_id": cl.id,
-                "clinic_name": cl.name,
+                "clinic_name": cl.display_name_for_tile or cl.name,
                 "total": cl_total,
                 "done": cl_done,
                 "pending": max(0, cl_total - cl_done),
