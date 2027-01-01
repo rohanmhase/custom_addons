@@ -420,10 +420,14 @@ class WorkspaceTile(models.Model):
 
         preview_nodes = []
         if scope["is_admin"]:
-            for n in self.env["workspace.org.node"].search([("active", "=", True)], order="role_rank, name"):
+            for n in self.env["workspace.org.node"].search([("active", "=", True)], order="role_rank, department_id, id"):
+                person = n.user_id.name if n.user_id else n.name
+                dept_code = n.department_id.code if n.department_id else ""
+                role_txt = (n.role_level or "").upper()
+                tag = f"{dept_code} · {role_txt}" if dept_code and dept_code != role_txt else (dept_code or role_txt)
                 preview_nodes.append({
                     "id": n.id,
-                    "label": f"{n.role_level.upper()} · {n.name}",
+                    "label": f"{person} ({tag})" if tag else person,
                 })
 
         active_node = scope["user_node"]
@@ -1042,7 +1046,7 @@ class WorkspaceTile(models.Model):
             })
 
         # Worst-performing clinics first for executive focus
-        clinic_rows.sort(key=lambda r: (r["pct"], -r["overdue"], r["clinic_name"]))
+        clinic_rows.sort(key=lambda r: (0 if r["has_tasks"] else 1, -r["overdue"], r["pct"], -r["pending"], r["clinic_name"]))
         user_summary = sorted(
             [
                 {
