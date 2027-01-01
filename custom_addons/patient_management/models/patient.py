@@ -889,6 +889,7 @@ class Patient(models.Model):
             'target': 'new',
             'context': {
                 'default_patient_id': self.id,
+                'default_department_code': self.env.context.get('workspace_department_code'),
             },
         }
 

@@ -689,7 +689,11 @@ class WorkspaceTile(models.Model):
         if not rec.exists():
             return False
 
-        return {
+        dept_code = (
+            getattr(tile, "rule_evidence_dept_value", False)
+            or (tile.department_ids[:1].code if tile.department_ids else False)
+        )
+        action = {
             "type": "ir.actions.act_window",
             "name": rec.display_name,
             "res_model": tile.res_model,
@@ -698,6 +702,9 @@ class WorkspaceTile(models.Model):
             "view_mode": "form",
             "target": "current",
         }
+        if dept_code:
+            action["context"] = {"workspace_department_code": dept_code}
+        return action
 
 
 
