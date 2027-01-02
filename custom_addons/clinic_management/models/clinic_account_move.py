@@ -16,9 +16,10 @@ class AccountMove(models.Model):
         prefix = self.company_id.invoice_prefix
         if prefix and self.move_type in ('out_invoice', 'out_refund', 'in_invoice', 'in_refund'):
             today = fields.Date.today()
+            yy = today.year % 100
             if self.move_type in ('out_refund', 'in_refund'):
-                return "R%sINV/%04d/%02d/0000" % (prefix, today.year, today.month)
-            return "%sINV/%04d/%02d/0000" % (prefix, today.year, today.month)
+                return "R%s/%02d/%02d/0000" % (prefix, yy, today.month)
+            return "%s/%02d/%02d/0000" % (prefix, yy, today.month)
         return super()._get_starting_sequence()
 
     def _set_next_sequence(self):
@@ -32,10 +33,11 @@ class AccountMove(models.Model):
             return
 
         today = fields.Date.today()
+        yy = today.year % 100
         if self.move_type in ('out_refund', 'in_refund'):
-            correct_prefix = "R%sINV/%04d/%02d/" % (prefix, today.year, today.month)
+            correct_prefix = "R%s/%02d/%02d/" % (prefix, yy, today.month)
         else:
-            correct_prefix = "%sINV/%04d/%02d/" % (prefix, today.year, today.month)
+            correct_prefix = "%s/%02d/%02d/" % (prefix, yy, today.month)
 
         current_id = self._origin.id
         domain = [
